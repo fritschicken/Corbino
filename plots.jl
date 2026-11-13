@@ -226,8 +226,8 @@ end
 # x ticks at multiples of π from 0 to nπ: "0", "π", "2π", …
 πticks(n) = (m = round(Int, n); (π .* (0:m), [k == 0 ? "0" : k == 1 ? "π" : "$(k)π" for k in 0:m]))
 
-# Panel label "a)", "b)", … (k = 1, 2, …) in the top-left corner of the layout cell fig[r, c]
-panel_label!(fig, r, c, k; fontsize = 18) = Label(fig[r, c, TopLeft()], string('a' + k - 1, ")"); fontsize,
+# Panel label "a", "b", … (k = 1, 2, …) in the top-left corner of the layout cell fig[r, c]
+panel_label!(fig, r, c, k; fontsize = 18) = Label(fig[r, c, TopLeft()], "$('a' + k - 1)"; fontsize,
     font = :bold, halign = :right, padding = (0, 8, 4, 0))
 
 # Gate profile V_g cos(mult θ) (θ = position angle around the ring; φ is the phase difference) as a LaTeX string,
@@ -256,10 +256,54 @@ function subband_density(b, j)
     return φ[p], ρ[:, p]
 end
 
+# Depleted (forbidden) regions of the gated ring: intervals (θa, θb) ⊂ [0, 2π] of the position angle θ where
+# µ_eff = µN − V_gate(θ) < 0 (no low-energy states), sampled on npts angles (an interval through θ = 0 comes out as two)
+function forbidden_intervals(p; npts = 3600)
+    (; R, Vg, mult) = p
+    λg = get(p, :λg, Inf)
+    µN = get(p, :µN, p.µ)
+    θs = range(0, 2π, length = npts + 1)
+    bad = [µN - gate_potential(R * SA[cos(θ), sin(θ)], Vg, mult, λg) < 0 for θ in θs]
+    intervals = Tuple{Float64,Float64}[]
+    k = 1
+    while k ≤ length(θs)
+        if bad[k]
+            j = k
+            while j < length(θs) && bad[j+1]
+                j += 1
+            end
+            push!(intervals, (θs[k], θs[j]))
+            k = j + 1
+        else
+            k += 1
+        end
+    end
+    return intervals
+end
+
+# Zeros of Δ(θ) = Δ0 e^{i n0 θ} + Δ1 e^{i(ϕ + n θ)} (exact for Δ0 = Δ1, else the minima of |Δ|): (n − n0) θ = π − ϕ mod 2π,
+# i.e. the soliton positions, as curves (ϕ, θ ∈ [0, 2π)) on ϕs (one per zero), broken by a NaN where a curve wraps
+function delta_zero_angles(p, φs)
+    Δn = round(Int, get(p, :n, 1)) - round(Int, get(p, :n0, 0))
+    Δn == 0 && return Tuple{Vector{Float64},Vector{Float64}}[]
+    return map(0:abs(Δn)-1) do m
+        φout, θout = Float64[], Float64[]
+        for (k, φ) in enumerate(φs)
+            θ = mod((π - φ + 2π * m) / Δn, 2π)
+            k > 1 && abs(θ - θout[end]) > π && (push!(φout, NaN); push!(θout, NaN))
+            push!(φout, φ); push!(θout, θ)
+        end
+        (φout, θout)
+    end
+end
+
 # Bands of b against ϕ (gray) with the subbands js highlighted in colors, and next to it |ψ|² per site of those subbands
-# along ϕ (overlaid, each colormap fading to transparent at zero density). ϕ axis 0 … 4π/mult, energy window ±elim
-function plot_bands_density(b, js, colors, mult; elim = 0.5, panel_labels = false, savepath = nothing)
-    φmax = 4π / mult
+# along ϕ against the position angle θ = 2πn/N of site n (overlaid, each colormap fading to transparent at zero density).
+# ϕ axis 0 … 4π/mult, energy window ±elim
+# params (the model parameters) → on the density panel: zeros of Δ (soliton positions, dashed) and the depleted regions
+# µN − V_gate(θ) < 0 (light-yellow bands)
+function plot_bands_density(b, js, colors, mult; elim = 0.5, params = nothing, panel_labels = false, savepath = nothing)
+    φmax = 2π * round(Int, p.n) / mult
     fig = Figure(size = (1200, 520))
     Label(fig[0, 1:2+length(js)], Makie.LaTeXString(gate_label(mult)); fontsize = 20)
     common = (; xlabel = L"\varphi", xlabelsize = 18, ylabelsize = 18, titlesize = 20, xticks = πticks(round(Int, φmax / π)))
@@ -267,17 +311,26 @@ function plot_bands_density(b, js, colors, mult; elim = 0.5, panel_labels = fals
     ax = Axis(fig[1, 1]; ylabel = L"\varepsilon \text{ [meV]}", common...)
     plotbands!(ax, b; color = :gray75, hide = :nodes)
     for (j, c) in zip(js, colors)
-        plotbands!(ax, b[[j]]; color = c, size = 3, hide = :nodes)
+        plotbands!(ax, b[[j]]; color = c, size = 3, hide = :nodes, alpha = 0.6, linestyle = :dashdot)
     end
     limits!(ax, 0, φmax, -elim, elim)
 
-    ax2 = Axis(fig[1, 2]; ylabel = "site", title = L"|\psi|^2", common...)
+    ax2 = Axis(fig[1, 2]; ylabel = L"\theta", title = L"|\psi|^2", yticks = πhalf_ticks(2), common...)
     for (i, (j, c)) in enumerate(zip(js, colors))
         φ, ρ = subband_density(b, j)
-        hm = heatmap!(ax2, φ, 1:size(ρ, 1), permutedims(ρ); colormap = [(c, 0.0), (c, 1.0)])
+        N = size(ρ, 1)
+        hm = heatmap!(ax2, φ, 2π .* (0:N-1) ./ N, permutedims(ρ); colormap = [(c, 0.0), (c, 1.0)])
         Colorbar(fig[1, 2+i], hm)
     end
-    xlims!(ax2, 0, φmax)
+    if params !== nothing
+        for (θa, θb) in forbidden_intervals(params)
+            hspan!(ax2, θa, θb; color = (:yellow, 0.25))
+        end
+        for (φy, θ) in delta_zero_angles(params, range(0, φmax, 2001))
+            lines!(ax2, φy, θ; color = :black, linestyle = :dash, linewidth = 1.5)
+        end
+    end
+    limits!(ax2, 0, φmax, 0, 2π)
     colsize!(fig.layout, 1, Relative(0.4))
     panel_labels && (panel_label!(fig, 1, 1, 1); panel_label!(fig, 1, 2, 2))
     display(fig)
