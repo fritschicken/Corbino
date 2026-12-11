@@ -3,6 +3,9 @@
 includet("./rcsj.jl")            # RSJ/RCSJ dynamics
 includet("./plots.jl")           # spectrum, F(ϕ)/CPR/harmonic and Shapiro grid figures
 includet("./shapiro_runs.jl")    # saving / loading Shapiro runs
+includet("./diabatic.jl")        # tracking of the Andreev levels: adiabatic, diabatic (parallel transport, GMH)
+includet("./corbino_sc.jl")      # self-consistent Δ0, Δ1 and windings of the disk and ring (Usadel), junction_params
+using .CorbinoSC: junction_params, winding_estimate, winding_windows
 
 # h_inst is the spin-reduced hN2 (one of the two identical spin blocks, basis (c↑, c↓†)). The full BdG spectrum is
 # hN2 ∪ -hN2 and Tr hN2 = 0, so F = ½ Σ_{ε<0, full} ε = Σ_{ε<0, hN2} ε (twice ½ Σ over hN2 alone)
@@ -50,47 +53,59 @@ end
 # Phase grid of the tracked spectrum: N points per 2π over 2πν, shifted by half a step, φ_k = 2π(k + ½)/N.
 # With N even no φ is a multiple of π, where levels of the two gate-separated halves of the ring are exactly
 # degenerate (θ → -θ symmetry of hN2) and `bands` would merge them into one subband
-tracked_phases(N, ν = 1) = 2π .* ((0:ν*N-1) .+ 1/2) ./ N
+# ν may be a fraction of a period (e.g. 1//2), as long as νN is an integer.
+tracked_phases(N, ν = 1) = (isinteger(ν * N) || throw(ArgumentError("ν N = $(ν * N) must be an integer"));
+    2π .* ((0:round(Int, ν * N)-1) .+ 1/2) ./ N)
 
-# Period of the odd-parity branch (one quasiparticle kept in the tracked level) in units of 2π, ν = 4π/mult / 2π:
-# for a mult = 1 gate the tracked level swaps with its partner at φ = 2π, so the branch is 4π-periodic (ν = 2);
-# otherwise it is treated as 2π-periodic (ν = 1). The even branch F₀ is always 2π-periodic.
-odd_period_factor(p) = get(p, :mult, 1) == 1 ? 2 : 1
+# Winding difference Δn = n − n0 of the two condensates: the number of solitons (zeros of Δ) around the ring
+winding_difference(p) = round(Int, get(p, :n, 1)) - round(Int, get(p, :n0, 0))
 
-# On φ_j = 2π(j + ½)/N, j = 0 … νN-1 (tracked_phases; N even, N points per 2π, period 2πν):
-#   F₀ = Σ_{ε<0} ε of hN2 (both spin blocks, see free_energy) and min|ε| from the lower half of the spectrum (eigvals with irange 1:n÷2, no eigenvectors,
-#   one φ at a time), on [0, 2π) only and
-#   repeated, since H is exactly 2π-periodic in ϕ;
-#   εt, the level of the subband that is the lowest positive one at φ = φsel, followed through crossings by the band
-#   connectivity of a shift-invert `bands` with the nev levels closest to ε = 0 (as in test.jl).
-# A full-spectrum `bands` would store all eigenvectors (dim² per φ, GBs) and drops unconnected vertices (spikes in F₀).
+# Periods in units of 2π (exact rationals), from the symmetry of hN2 (kinetic, pairing and gate cos mθ, m = mult; no
+# spin–orbit or disorder) under a rotation of the ring by 2π/m: Δ₀e^{in₀θ} + Δ₁e^{i(nθ+φ)} only gains the global
+# phase e^{2πin₀/m}, so the rotation acts as φ → φ + 2πΔn/m. Hence
+#   free energy   νF = gcd(m, Δn)/m: its harmonics e^{ikφ} need kΔn ∈ mℤ (angular momentum kΔn from the gate);
+#   soliton level νs = Δn/m = νF · Δn/gcd(m, Δn): followed along its soliton (diabatic), it is back on an equivalent
+#                 position of the gate when the soliton has moved 2π/m, i.e. after φ → φ + 2πΔn/m.
+# E.g. Δn = 1: νF = νs = 1 (m = 1), 1/2 (m = 2); Δn = 2: νF = 1, νs = 2 (m = 1), νF = νs = 1 (m = 2). Δn = 0: 1.
+# odd_period_factor is νs, the period of the filled branch (it follows the soliton level); a multiple of νF.
+free_energy_period(p) = gcd(get(p, :mult, 1), abs(winding_difference(p))) // get(p, :mult, 1)
+odd_period_factor(p) = (Δn = abs(winding_difference(p)); Δn == 0 ? 1//1 : Δn // get(p, :mult, 1))
+
+# On φ_j = 2π(j + ½)/N, j = 0 … νN-1 (tracked_phases; N even and a multiple of mult, N points per 2π, period 2πν, ν a
+# multiple of νF = free_energy_period(case), e.g. ν = odd_period_factor(case)):
+#   F₀ = Σ_{ε<0} ε of hN2 (both spin blocks, see free_energy) and min|ε| from the lower half of the spectrum (eigvals
+#   with irange 1:n÷2, no eigenvectors, one φ at a time), on one period [0, 2πνF) only and repeated, since H is
+#   exactly periodic in ϕ with 2πνF up to a rotation of the ring;
+#   εt, the soliton level on the nev levels closest to ε = 0. tracking = :diabatic: the diabatic level that starts on
+#   the (seed+1)-th lowest positive level at φ = π/N, followed along its soliton by parallel transport
+#   (diabatic_branches in diabatic.jl; diabatic: its keywords gapmax, εmax, η); tracking = :bands: the subband of
+#   bands that is lowest positive at φ = π/N, followed by the band connectivity (band_level in plots.jl; seed unused).
 # Returns F₀, εt and the smallest Andreev level min_φ min|ε| [meV]
-function spectrum_F0_tracked(hN2, N, case; φsel = π/2, ν = 1, nev = 40)
+function spectrum_F0_tracked(hN2, N, case; seed = 0, ν = 1, nev = 40, diabatic = (;), tracking = :diabatic)
     iseven(N) || throw(ArgumentError("N = $N must be even, so the shifted grid avoids the degenerate points φ = mπ"))
-    Ntot = ν * N
-    phases = tracked_phases(N, ν)
-    F0 = zeros(N); Emins = zeros(N)
-    prog = Progress(N; desc = "F₀ (lower half)      ")
-    for k in 1:N
+    νF = free_energy_period(case)
+    isinteger(ν / νF) || throw(ArgumentError("ν = $ν must be a multiple of the free-energy period νF = $νF"))
+    phases = tracked_phases(N, νF)                           # one period of F₀
+    NF = length(phases)
+    F0 = zeros(NF); Emins = zeros(NF)
+    prog = Progress(NF; desc = "F₀ (lower half)      ")
+    for k in 1:NF
         H = Hermitian(Matrix(hN2(; case..., ϕ = phases[k])(())))
         ε = eigvals(H, 1:size(H, 1)÷2)
         F0[k] = sum(ε)
         Emins[k] = abs(ε[end])
         next!(prog)
     end
-    b = bands(hN2, phases; mapping = φ -> ftuple(; case..., ϕ = φ), solver = ES.ShiftInvert(ES.ArnoldiMethod(; nev), 0.0),
-              showprogress = true)
-    gridindex(v) = round(Int, Quantica.base_coordinates(v)[1] * N / 2π - 1/2) + 1
-    s = b[(φsel, :)]
-    ε = [isempty(Quantica.vertices(x)) ? Inf : real(Quantica.energy(Quantica.vertices(x)[1])) for x in s]
-    j = argmin(k -> ε[k] > 0 ? ε[k] : Inf, eachindex(ε))
-    vs = Quantica.vertices(Quantica.subbands(b)[j])
-    js = gridindex.(vs)
-    sort(js) == 1:Ntot || error("tracked subband does not have one level per φ (levels merged at a degenerate point, " *
-                                "or it left the nev = $nev window): try another φsel or a larger nev")
-    εt = zeros(Ntot)
-    εt[js] = [real(Quantica.energy(v)) for v in vs]
-    return repeat(F0, ν), εt, minimum(Emins)
+    solver = ES.ShiftInvert(ES.ArnoldiMethod(; nev), 0.0)
+    εt = if tracking == :bands
+        b = bands(hN2, tracked_phases(N, ν); mapping = φ -> ftuple(; case..., ϕ = φ), solver, showprogress = false)
+        bl = band_level(b, π / N)
+        length(bl.ε) == ν * N || error("band_level: $(length(bl.ε)) phases, expected $(ν * N)")
+        bl.ε
+    else
+        diabatic_branches(hN2, case, N, solver; seed, ν, diabatic...).ε
+    end
+    return repeat(F0, round(Int, ν / νF)), εt, minimum(Emins)
 end
 
 # ---------------------------------------------------------
@@ -191,15 +206,30 @@ function shapiro_case(hN2, p, solver; cpr_settings, kw...)
     return shapiro_from_cpr(t, F, Emin; Ic_tol, kw...)
 end
 
-# Even (ground state F₀) and odd (F₀ + εt, one quasiparticle in the tracked level) parity of one microscopic case p,
-# both CPRs from the same dense spectrum (spectrum_F0_tracked), then a Shapiro map for each. Returns [even, odd].
-# The odd branch has period 2πν, ν = odd_period_factor(p) (4π for mult = 1); F₀ is 2π-periodic (first N_max points)
-function shapiro_parity_cases(hN2, p; cpr_settings, φsel = π/2, label = "", kw...)
+# Filled-soliton branch from F₀ (lower half of hN2, the ground state) and the tracked level εt of spectrum_F0_tracked
+# (lowest above zero at the initial phase). The soliton level that is filled there is its chiral partner s = −εt (the
+# spectrum of hN2 is symmetric): s and εt cross zero together and do not couple, so a phase sweep keeps s filled and εt
+# empty. With F_rest the sea without this pair, F₀ = F_rest − |s| and the filled branch is
+#   F_f = F_rest + s = F₀ + |s| + s = F₀ + |εt| − εt:
+# the ground state where s < 0, two quasiparticles above it (s filled, its partner emptied: 2|s|) where s > 0.
+# Same fermion parity as the ground state, smooth through the crossing.
+filled_branch(F0, εt) = F0 .+ abs.(εt) .- εt
+
+# Ground state F₀ ("even") and filled soliton (filled_branch, "odd" for historical reasons: it has the parity of the
+# ground state) of one microscopic case p, both CPRs from the same dense spectrum (spectrum_F0_tracked), then a Shapiro
+# map for each. Returns [even, odd] (parities: only those of ("even", "odd") listed, in that order).
+# The filled branch has period 2πν, ν = odd_period_factor(p); F₀ has period 2πνF, νF = free_energy_period(p) (its first
+# νF·N_max points)
+function shapiro_parity_cases(hN2, p; cpr_settings, seed = 0, label = "", parities = ("even", "odd"), kw...)
     (; N_max, Ic_tol) = cpr_settings
     tol = get(cpr_settings, :tol_cpr, 1e-3)
     ν = odd_period_factor(p)
-    F0, εt, Emin = spectrum_F0_tracked(hN2, N_max, p; φsel, ν, nev = get(cpr_settings, :nev, 40))
-    return map((("even", F0[1:N_max], 1), ("odd", F0 .+ εt, ν))) do (parity, F, νF)
+    F0, εt, Emin = spectrum_F0_tracked(hN2, N_max, p; seed, ν, nev = get(cpr_settings, :nev, 40),
+                                       tracking = get(cpr_settings, :tracking, :diabatic))
+    νF = free_energy_period(p)
+    branches = filter(x -> x[1] in parities,
+                      (("even", F0[1:round(Int, νF * N_max)], νF), ("odd", filled_branch(F0, εt), ν)))
+    return map(branches) do (parity, F, νF)
         t = cpr_table_checked(F, 2π * νF, tol; φ0 = π / N_max, name = "F_" * parity)   # tracked_phases grid
         r = shapiro_from_cpr(t, F, Emin; Ic_tol, label = strip(label * " " * parity), kw...)
         (; parity, r...)
