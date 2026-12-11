@@ -1,6 +1,6 @@
 using Revise
-include("setup.jl")
-include("two_kink.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "two_kink.jl"))
 # Zero crossing of the soliton levels when the field is tuned, at fixed φ and gate Vg (Vg = 0: no gate; then the levels
 # do not depend on φ), plus the levels against φ at a few fields. Each state is marked by its chirality (filled / open),
 # to show that the levels crossing zero belong to opposite chiralities (a protected crossing). Two devices (case, below);
@@ -32,7 +32,7 @@ end
 case = :setup
 function load_case(case)
     if case == :setup
-        sc = load(joinpath(@__DIR__, "data", "self_consistent_setup.jld2"))
+        sc = load(datapath("self_consistent_setup.jld2"))
         Φall, Δns, n0s, ns, best = sc["Φs"], sc["Δns"], sc["n0s"], sc["ns"], sc["best"]
         idx = findall(==(2), Δns)
         isempty(idx) && error("no Δn = 2 flux points in the self-consistent run")
@@ -48,8 +48,8 @@ function load_case(case)
                 Φs, Δ0 = Dict(zip(Φs, sc["Δ0s"][a:b])), Δ1 = Dict(zip(Φs, sc["Δ1s"][a:b])), Φbest = round(Φall[ib], digits = 4),
                 picks = nothing)
     end
-    inner = ground(joinpath(@__DIR__, "data", "corbino_inner_xi60_R500_w0150_h0.1_Phi0.01-3.csv"))
-    ring  = ground(joinpath(@__DIR__, "data", "corbino_ring_xi60_R500_L100_w50_h0.1_Phi0.01-3.csv"))
+    inner = ground(datapath("corbino_inner_xi60_R500_w0150_h0.1_Phi0.01-3.csv"))
+    ring  = ground(datapath("corbino_ring_xi60_R500_L100_w50_h0.1_Phi0.01-3.csv"))
     c = case == :alal ?
         (; name = "Al/Al", n0 = 2, n = 4, µ = 2.7, Vg = 1.4, δ0 = 0.0, picks = (6.0, 6.3, 6.45, 6.5, 6.55, 6.7, 7.2)) :
         (; name = "inner Δ + 0.04 / Al", n0 = 1, n = 3, µ = 10.0, Vg = 8.642, δ0 = 0.04, picks = (4.5, 4.9, 5.1, 5.2, 5.3, 5.42, 5.5))
@@ -164,5 +164,5 @@ linkyaxes!(ax, axφ)
 ylim = 1.15e3 * maximum(t -> abs(t[1]) + t[2], th)                 # µeV, the largest theory level of the window
 ylims!(axφ, -ylim, ylim)                                           # after linking, so both panels keep the zoom
 Legend(fig[1, 3], axφ, framevisible = false)
-save(joinpath(@__DIR__, "figures", "flux_sweep_dn2_$(case).png"), fig)
+save(figpath("flux_sweep_dn2_$(case).png"), fig)
 display(fig)

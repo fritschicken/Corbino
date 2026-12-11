@@ -1,5 +1,5 @@
 using Revise
-include("setup.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
 
 q = merge(base_params, (; R = 550.0, N = 1000, µ = 10.0, n0 = 1, n = 3, Δ0 = 0.198614 + 0.04, Δ1 = 0.200029,
                           Φ = 2.05 * 1.21, mult = 1, λg = Inf))
@@ -30,7 +30,7 @@ for (k, (A, title, label)) in enumerate(((weak, "weak side (preparation)", "min(
     Colorbar(fig[1, 2k], hm; label)
 end
 display(fig)
-save(joinpath(@__DIR__, "figures", "crossing_bands_zoom2.png"), fig)
+save(figpath("crossing_bands_zoom2.png"), fig)
 
 
 ## ── Fig. 4 style (San-Jose & Prada, PRR 8, 013076) for this device ────────────────────────────────────────────────
@@ -96,4 +96,4 @@ end
 Label(fig4[0, 1:2], @sprintf("Δ0 = %.3f, Δ1 = %.3f meV,  n0 = %d, n = %d,  Φ = %.2f,  Vg/µ = %g,  W = %.1f meV,  R = %g nm",
                              q.Δ0, q.Δ1, q.n0, q.n, q.Φ, vg4, 2t, q.R); fontsize = 14)
 display(fig4)
-save(joinpath(@__DIR__, "figures", "crossing_bands_fig2.png"), fig4)
+save(figpath("crossing_bands_fig2.png"), fig4)

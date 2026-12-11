@@ -67,7 +67,7 @@ end
 # positive level, followed along its soliton by spectrum_F0_tracked), not the naive F₀ + min|ε| at each ϕ
 function fourier_analysis(hN2;
         npoints = 128, max_harmonics = 12, seed = 0,
-        savepath = joinpath(@__DIR__, "figures/fourier_"), params...)
+        savepath = figpath("fourier_"), params...)
 
     N = npoints
     phases = tracked_phases(N)   # same grid as spectrum_F0_tracked

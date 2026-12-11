@@ -1,7 +1,7 @@
 using Revise
 using CairoMakie
-include("setup.jl")
-include("two_kink.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "two_kink.jl"))
 # Strongest Δn = 2 candidate of the analytic survey: the self-consistent Al/Al device of self_consistent.jl
 # (R_nm = 500, w0_nm = 150, L_nm = 100, w_nm = 50) with the bulk gap of the inner ring raised by 0.04 meV (Δbulk ≈ 0.24,
 # a thinner Al film), at Φ = 2.05 Φ₀ through r = R (B ≈ 5.40 mT):

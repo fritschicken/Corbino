@@ -1,4 +1,4 @@
-include("setup.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
 using SparseArrays, LinearAlgebra
 
 # Time evolution of one BdG quasiparticle under a phase sweep φ(t) = ω t, ω = 2eV/ħ.

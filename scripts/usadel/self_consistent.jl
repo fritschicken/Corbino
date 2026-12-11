@@ -1,7 +1,8 @@
 using CairoMakie, Printf, JLD2, ProgressMeter
 
 # The Usadel solver (geometry, solve_body, Δjunction, …) lives in corbino_sc.jl, shared with junction_params
-include(joinpath(@__DIR__, "corbino_sc.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "paths.jl"))   # figpath, datapath
+include(joinpath(@__DIR__, "..", "..", "src", "usadel", "corbino_sc.jl"))
 using .CorbinoSC: usadel_settings, geometry, solve_body, Δjunction, Δmiddle
 
 # Self-consistent order parameters of the two superconductors of a Corbino Josephson junction
@@ -70,7 +71,7 @@ inner  = isdisk ? "disk" : "inner"          # body name in the cache files
 inner_geo = geometry((R_nm - w0_nm) / ξi, R_nm / ξi, max(round(Int, w0_nm / ξi / h), 2), R_nm / ξi)
 ring_geo  = geometry((R_nm + L_nm) / ξo, (R_nm + L_nm + w_nm) / ξo, max(round(Int, w_nm / ξo / h), 2), R_nm / ξo)
 
-data(f) = joinpath(@__DIR__, "data", f)
+data(f) = datapath(f)
 gaptag(m) = m.Δbulk_meV == 0.2 ? "" : @sprintf("_D%g", m.Δbulk_meV)
 # flux grid in the name: step and end, plus the start when it is not 0 (grids from 0 keep the old names)
 fluxtag = (first(fluxes) == 0 ? "" : @sprintf("%g-", first(fluxes))) * @sprintf("%g-%g", step(fluxes), last(fluxes))
@@ -209,7 +210,7 @@ lines!(ax2, Φs, Φ2deg, color = :black, linewidth = 2.5, label = "Φ₂DEG   fl
 R2 = R_nm + L_nm / 2                                              # radius of the 2DEG, nm
 # The formulas live in two_kink.jl (tk_levels2, tk_shift1, tk_amplitude, tk_period), with every parameter explicit, so
 # the long gate scans run without global variables; r2 sets the dispersion (N2deg = 0: continuum).
-include(joinpath(@__DIR__, "two_kink.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "two_kink.jl"))
 r2 = (; R = R2, N = N2deg, m = m2deg, ħ2ome)
 
 # Best crossing over µ ∈ µ2deg_meVs and the gate scan Vg ∈ [Vg_frac_min µ, µ − µeff_min Δ̄] (Δn = 1: from Vg = 0):
@@ -318,7 +319,7 @@ rowsize!(fig.layout, 2, Auto(0.85)); rowsize!(fig.layout, 3, Auto(0.75)); rowsiz
 colgap!(fig.layout, 15); rowgap!(fig.layout, 12)
 
 mattag = mat_inner == mat_outer == Al ? "" : "_$(mat_inner.name)$(gaptag(mat_inner))-$(mat_outer.name)$(gaptag(mat_outer))"   # Al/Al keeps the old names
-save(joinpath(@__DIR__, "figures", isdisk ?
+save(figpath(isdisk ?
     @sprintf("corbino_order_parameters_R%g_L%g_w%g%s.png", R_nm, L_nm, w_nm, mattag) :
     @sprintf("corbino_order_parameters_R%g_w0%g_L%g_w%g%s.png", R_nm, w0_nm, L_nm, w_nm, mattag)), fig)
 display(fig)

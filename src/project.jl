@@ -1,10 +1,10 @@
 # Physics and computation: free energy, tabulated CPR, Shapiro cases (Fourier harmonics only for detailed_fourier_analysis).
 # Packages and code.jl are loaded by setup.jl; this file loads the dynamics, plotting and run-storage files.
-includet("./rcsj.jl")            # RSJ/RCSJ dynamics
-includet("./plots.jl")           # spectrum, F(ϕ)/CPR/harmonic and Shapiro grid figures
-includet("./shapiro_runs.jl")    # saving / loading Shapiro runs
-includet("./diabatic.jl")        # tracking of the Andreev levels: adiabatic, diabatic (parallel transport, GMH)
-includet("./corbino_sc.jl")      # self-consistent Δ0, Δ1 and windings of the disk and ring (Usadel), junction_params
+includet("./dynamics/rcsj.jl")         # RSJ/RCSJ dynamics
+includet("./plots.jl")                 # spectrum, F(ϕ)/CPR/harmonic and Shapiro grid figures
+includet("./dynamics/shapiro_runs.jl") # saving / loading Shapiro runs
+includet("./diabatic.jl")              # tracking of the Andreev levels: adiabatic, diabatic (parallel transport, GMH)
+includet("./usadel/corbino_sc.jl")     # self-consistent Δ0, Δ1 and windings of the disk and ring (Usadel), junction_params
 using .CorbinoSC: junction_params, winding_estimate, winding_windows
 
 # h_inst is the spin-reduced hN2 (one of the two identical spin blocks, basis (c↑, c↓†)). The full BdG spectrum is

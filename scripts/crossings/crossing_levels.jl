@@ -1,5 +1,5 @@
 using Revise
-include("setup.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
 
 # Levels ε(φ) across the drop of the cross cut along Vg/µ (crossing_cut.jl, figures/crossing_cross.png, right panel):
 # at µ/2t = 0.204 the crossing peaks at ≈ 16 µeV (Vg/µ ≈ 0.973) and falls to 0 at Vg/µ ≈ 0.9935.
@@ -41,4 +41,4 @@ for (k, v) in enumerate(vs)
     ylims!(ax, -w, w)
 end
 display(fig)
-save(joinpath(@__DIR__, "figures", "crossing_levels_drop.png"), fig)
+save(figpath("crossing_levels_drop.png"), fig)

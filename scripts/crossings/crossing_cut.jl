@@ -1,5 +1,5 @@
 using Revise
-include("setup.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
 
 # Cross cut of the zero-crossing amplitude through the maximum of the zoomed map of crossing_bands.jl
 # (figures/crossing_bands_zoom.png: the bright pixel at µ/2t ≈ 0.204, Vg/µ ≈ 0.991, read off the plot).
@@ -47,4 +47,4 @@ vlines!(ax1, x0; color = :black, linestyle = :dash, linewidth = 0.5)
 vlines!(ax2, v0; color = :black, linestyle = :dash, linewidth = 0.5)
 linkyaxes!(ax1, ax2)
 display(fig)
-save(joinpath(@__DIR__, "figures", "crossing_cross.png"), fig)
+save(figpath("crossing_cross.png"), fig)

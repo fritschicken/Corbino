@@ -1,6 +1,6 @@
 using Revise
-include("setup.jl")
-include("two_kink.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "two_kink.jl"))
 # Δn = 1 counterpart of flux_sweep.jl, built on the self-consistent setup of the last run of self_consistent.jl
 # (data/self_consistent_setup.jld2: device, materials, 2DEG, self-consistent windings and gaps per flux, best crossings).
 # Run self_consistent.jl first, with a flux grid covering the Δn = 1 window you want.
@@ -13,7 +13,7 @@ include("two_kink.jl")
 # Theory (two_kink.jl, tk_shift1): s = ⟨ħv_F⟩(Φ₂DEG − m̄)/2R + (Δ1 − Δ0)γ, averaged over the soliton envelope; the single
 # kink sits at θ_k = π − ϕ (ϕ = 0: in the most gated spot, ϕ = π: ungated).
 
-sc = load(joinpath(@__DIR__, "data", "self_consistent_setup.jld2"))
+sc = load(datapath("self_consistent_setup.jld2"))
 (; R_nm, L_nm, R2, mat_inner, mat_outer, µ2deg_meV, m2deg, ħ2ome, B_mT) = (; (Symbol(k) => v for (k, v) in sc)...)
 Φall, Δns, n0s, ns, Δ0s, Δ1s, best = sc["Φs"], sc["Δns"], sc["n0s"], sc["ns"], sc["Δ0s"], sc["Δ1s"], sc["best"]
 f2 = (R2 / R_nm)^2                                                  # Φ₂DEG / Φ
@@ -113,5 +113,5 @@ lines!(axφ, [NaN], [NaN], color = :gray30, linewidth = 1.5, linestyle = :dot, l
 hlines!(axφ, 0, color = :black, linewidth = 1)
 linkyaxes!(ax, axφ)
 Legend(fig[1, 3], axφ, framevisible = false)
-save(joinpath(@__DIR__, "figures", "flux_sweep_dn1.png"), fig)
+save(figpath("flux_sweep_dn1.png"), fig)
 display(fig)

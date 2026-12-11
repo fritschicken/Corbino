@@ -1,6 +1,6 @@
 using Revise
-include("setup.jl")
-include("two_kink.jl")
+include(joinpath(@__DIR__, "..", "..", "src", "setup.jl"))
+include(joinpath(@__DIR__, "..", "..", "src", "two_kink.jl"))
 
 # Two-kink theory (two_kink.jl, tk_amplitude) of the zero-crossing amplitude in the regime of crossing_bands.jl, for
 # comparison with hN2:
@@ -31,4 +31,4 @@ ax2 = Axis(fig[1, 3], xlabel = "Vg/µ", ylabel = "crossing  (µeV)", title = "th
 scatterlines!(ax2, vcut, 1e3 .* tcut; markersize = 4)
 vlines!(ax2, 1; color = :black, linestyle = :dash, linewidth = 0.5)
 display(fig)
-save(joinpath(@__DIR__, "figures", "crossing_theory.png"), fig)
+save(figpath("crossing_theory.png"), fig)

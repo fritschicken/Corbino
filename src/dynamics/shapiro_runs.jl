@@ -2,7 +2,7 @@
 # Shapiro run storage: one JLD2 file per run, named by an ID, plus an index.csv listing all runs
 #   id = "yyyymmdd-HHMMSS" or "yyyymmdd-HHMMSS_label"
 # ---------------------------------------------------------------------
-const SHAPIRO_RUN_DIR = joinpath(@__DIR__, "data", "shapiro_runs")
+const SHAPIRO_RUN_DIR = datapath("shapiro_runs")
 
 fmt_values(v) = join(map(x -> x isa Number ? @sprintf("%g", x) : string(x), [v...]), " ")
 csv_field(x) = (s = string(x); occursin(r"[,\"\n]", s) ? "\"" * replace(s, "\"" => "\"\"") * "\"" : s)

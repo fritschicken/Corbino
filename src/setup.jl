@@ -9,7 +9,8 @@ using Dates
 using ColorSchemes
 using ProgressMeter
 
-includet("../arXiv_2506.15502/code.jl")
+include(joinpath(@__DIR__, "paths.jl"))           # QUARTETS_ROOT, figpath, datapath
+includet(joinpath(QUARTETS_ROOT, "..", "arXiv_2506.15502", "code.jl"))
 includet("./project.jl")
 
 base_params = (;
@@ -38,4 +39,3 @@ shapiro_setups = Dict(
         drive = (; Idcs_uA = range(-3, 3, 301), Iacs_uA = range(0, 5, 201)),      # µA, odd length → I_dc = 0 on the grid
         bias = (; nper_skip_min = 20, nper_avg = 60)))
 
-figpath(name) = joinpath(@__DIR__, "figures", name)

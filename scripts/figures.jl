@@ -2,17 +2,17 @@
 # filled state is reached from the ground state by a phase sweep at fixed parity (definitions above plot_soliton_spectra
 # in plots.jl). Δ0, Δ1, the windings n0, n and the flux Φ come from the self-consistent disk / rings (corbino_sc.jl).
 #
-#   include("figures.jl")                          loads everything and defines the figures, computes nothing
+#   include("scripts/figures.jl")                  loads everything and defines the figures, computes nothing
 #   fig_spectra(); fig_cpr()                       Figs. 2 and 3
 #   run_shapiro(); set FIG4_RUN; fig_shapiro()     Fig. 4 (the RCSJ maps are expensive, so they are saved runs)
-#   julia --project -t auto figures.jl             all figures (Fig. 4 only if FIG4_RUN is set)
+#   julia --project -t auto scripts/figures.jl     all figures (Fig. 4 only if FIG4_RUN is set)
 #
 #   Fig. 1 (2×2): setup sketches, spectrum against flux, self-consistent order parameters against flux: not written yet
 #   Fig. 2 (2×4): spectra of each case, filled (top) and empty (bottom) soliton
 #   Fig. 3 (1×2): current–phase relations of all cases, filled (left) and empty (right)
 #   Fig. 4:       Shapiro maps of the cases of one setup (Δn = 2, m = 1 and 2), filled and empty
 using Revise                                    # setup.jl loads the project files with includet
-include("setup.jl")
+include(joinpath(@__DIR__, "..", "src", "setup.jl"))
 
 # ── cases ───────────────────────────────────────────────────────────────────────────
 # One device, the self-consistent setup of self_consistent.jl: an inner Al ring with the larger gap (thinner film,
