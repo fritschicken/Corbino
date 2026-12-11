@@ -60,6 +60,53 @@ function plot_flux_spectrum(hN2; nmax = 2.0, npoints = 150, area_ratio = 0.5, ne
     return (; fig, ns, b, jumps)
 end
 
+# As plot_flux_spectrum, but on self-consistent points instead of the windings of flux_grid: pts is a vector of
+# (; p = (; Φ, Δ0, n0, Δ1, n)) (e.g. device_from_cache() in figures.jl), the flux through the 2DEG, gaps and windings at
+# each point; params: the other parameters of hN2. One spectrum per point (the nev levels nearest zero), red within
+# 0.12 meV of zero; winding bars of the inner (n0) and outer (n) condensate; ε in units of Δ0 + Δ1 at the first point.
+function plot_flux_spectrum_sc(hN2, pts; nev = 40, solver = ES.ShiftInvert(ES.ArnoldiMethod(nev = 4 + nev), 0),
+        savepath = nothing, params...)
+    Φs = [d.p.Φ for d in pts]
+    Δsum = pts[1].p.Δ0 + pts[1].p.Δ1
+    fig = Figure(size = (600, 550))
+    bar_specs = (("Inner ring", [d.p.n0 for d in pts]), ("Outer ring", [d.p.n for d in pts]))
+    bar_axes = map(enumerate(bar_specs)) do (row, (label, windings))
+        axb = Axis(fig[row, 1], ylabel = label, ylabelrotation = 0)
+        fluxoid_bar!(axb, Φs, windings)
+        hidexdecorations!(axb)
+        hideydecorations!(axb, label = false)
+        hidespines!(axb)
+        limits!(axb, 0, last(Φs), 0, 1)
+        rowsize!(fig.layout, row, Fixed(22))
+        axb
+    end
+
+    ax = Axis(fig[3, 1];
+        xlabel = L"\Phi/\Phi_0", ylabel = L"\epsilon/(\Delta_0+\Delta_1)",
+        yticks = (range(-Δsum, Δsum, 3), ["-1", "0", "1"]),
+        limits = ((0, last(Φs)), (-1.25Δsum, 1.25Δsum)), xgridvisible = false,
+        xlabelsize = 16, ylabelsize = 16)
+    # the same energies in meV on the right
+    axr = Axis(fig[3, 1]; yaxisposition = :right, ylabel = L"\epsilon \text{ [meV]}", ylabelsize = 16,
+        limits = ((0, last(Φs)), (-1.25Δsum, 1.25Δsum)), xgridvisible = false, ygridvisible = false)
+    hidexdecorations!(axr); hidespines!(axr)
+    linkaxes!(ax, axr)
+    prog = Progress(length(pts); desc = "spectra ")
+    for d in pts
+        ε = real(energies(spectrum(hN2(; params..., d.p.Φ, d.p.n0, d.p.n, d.p.Δ0, d.p.Δ1); solver)))
+        scatter!(ax, fill(d.p.Φ, length(ε)), ε; color = ifelse.(abs.(ε) .< 0.12, :red, :grey), markersize = 3)
+        next!(prog)
+    end
+    jumps = [(Φs[i] + Φs[i+1]) / 2 for i in 1:length(pts)-1
+             if (pts[i].p.n0, pts[i].p.n) != (pts[i+1].p.n0, pts[i+1].p.n)]
+    vlines!(ax, jumps; color = :gray, linewidth = 0.5)
+    foreach(axb -> linkxaxes!(ax, axb), bar_axes)
+    rowgap!(fig.layout, 4)
+    display(fig)
+    savepath === nothing || save(savepath, fig)
+    return (; fig, jumps)
+end
+
 # ---------------------------------------------------------------------
 # Free energy, CPR and Fourier-harmonic figures
 # ---------------------------------------------------------------------
@@ -291,6 +338,40 @@ end
 
 # Zero-crossing amplitude min(max ε, −min ε) of the soliton level (the weak excursion of level_excursions), meV
 level_gap(h, p, l, solver) = level_excursions(h, p, l, solver).weak
+
+# Angular velocity operator of h: the hoppings (with their flux phases) times i (r × dr), the bond component along the
+# ring, and τz, so that the electron and hole parts add (Quantica's current(h) is the charge current, in which they
+# cancel for the nearly neutral soliton levels). Its sign in an eigenstate is the chirality: which way the
+# quasiparticle runs around the ring. Orbitals (e, h) per site, as hN2.
+velocity_operator(h) = hamiltonian(h, @onsite!(o -> zero(o)),
+    @hopping!((t, r, dr) -> im * (r[1] * dr[2] - r[2] * dr[1]) * SA[1 0; 0 -1] * t))
+
+# Soliton levels at φ = 0 and φ = πνF (νF = free_energy_period(p)), the two symmetric points of the spectrum: every
+# phase where a soliton sits on a gate extremum, where its level is extremal, is equivalent to one of them. At each
+# phase the 2Δn levels nearest zero, Δn of each chirality (a ± pair per soliton; the other chirality mirrors this one),
+# are labelled by the sign of J = velocity_operator(h). Levels of one chirality are paired between the two phases in
+# energy order (same-chirality levels anticross, so their order is kept). Per pair k (meV):
+#   ε0[k], επ[k]: the level at 0 and at πνF;  diff = επ − ε0;
+#   crossing[k] = min(|ε0|, |επ|) if the level changes sign between them, else 0.
+# The solver needs nev ≥ 2Δn. NaN everywhere if the 2Δn levels do not split Δn : Δn by chirality.
+function soliton_crossings(h, p, solver; J = velocity_operator(h))
+    Δn = abs(winding_difference(p))
+    levels = map((0.0, π * free_energy_period(p))) do φ
+        sp = spectrum(h(; p..., ϕ = φ); solver)
+        ε, ψ = real(energies(sp)), states(sp)
+        o = sortperm(abs.(ε))[1:2Δn]
+        Jm = J(; p..., ϕ = φ)[()]
+        χ = [real(ψ[:, k]' * Jm * ψ[:, k]) > 0 for k in o]
+        sort(ε[o][χ])
+    end
+    ε0, επ = levels
+    if length(ε0) != Δn || length(επ) != Δn
+        nan = fill(NaN, Δn)
+        return (; ε0 = nan, επ = nan, diff = nan, crossing = nan)
+    end
+    crossing = [a * b < 0 ? min(abs(a), abs(b)) : 0.0 for (a, b) in zip(ε0, επ)]
+    return (; ε0, επ, diff = επ .- ε0, crossing)
+end
 
 # |ψ|² per site from BdG states (norb orbitals per site: 2 = e↑, h↓ for hN2; 4 = e↑, e↓, h↑, h↓ for hN), one column per state
 site_density(ψs, norb = 2) = dropdims(sum(reshape(abs2.(ψs), norb, :, size(ψs, 2)), dims = 1), dims = 1)

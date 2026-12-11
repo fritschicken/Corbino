@@ -123,7 +123,6 @@ function fig_spectra(cases = CASES; elim = (0.3, 0.05, 0.3), kw...)
         savepath = figpath("fig2_spectra.png"))
 end
 
-fig_spectra()
 # ── Fig. 3: current–phase relations ──────────────────────────────────────────────────
 # F_e (lower half of hN2) and F_f = F_e + |εt| − εt (filled_branch) on N_max points per 2π, CPR tables I = 2∂F/∂φ (free_energy_current_data):
 # the empty soliton F_e at the initial field B0, the filled soliton F_f at the crossing field B1, as in Fig. 2
@@ -196,6 +195,71 @@ function fig_bands_subband(c; field = :B1, elim = 0.25, l = 600, kw...)
     j = band_level(d.b, π / l; from = field == :B1 ? :negative : :positive).j
     return plot_bands_density(d.b, [j], [case_color(c)], c.gate.mult; elim, params = d.p, panel_labels = true,
         savepath = figpath("bands_subband_$(c.name)_$(field).png"))
+end
+
+# Ground state (winding, |Δ| in the middle of the body) per flux through r = R from a Usadel cache file of
+# self_consistent.jl: the lowest-energy winding at each flux (as flux_sweep.jl's ground)
+function cached_ground(path)
+    best = Dict{Float64, Tuple{Int, Float64, Float64}}()
+    for line in Iterators.drop(eachline(path), 1)
+        _, n, Φ, _, Ω, Δ = split(line, ',')
+        k, n, Δ, Ω = round(parse(Float64, Φ), digits = 4), parse(Int, n), parse(Float64, Δ), parse(Float64, Ω)
+        Ω < 0 && Ω < get(best, k, (0, 0.0, 0.0))[3] && (best[k] = (n, Δ, Ω))
+    end
+    return best
+end
+
+# junction_params of DEVICE on the flux grid of the Usadel caches, read instead of solved: (; B, p) per flux point
+# with both bodies superconducting, p = (; R, Φ, Δ0, n0, Δ1, n) as junction_params returns it. The files must match
+# DEVICE (materials, radii, widths).
+function device_from_cache(; inner = "corbino_inner_xi55_D0.24_R500_w0150_h0.1_Phi0.01-3.csv",
+                             outer = "corbino_ring_xi60_R500_L100_w50_h0.1_Phi0.01-3.csv")
+    gi, go = cached_ground(datapath(inner)), cached_ground(datapath(outer))
+    (; R_nm, L_nm) = DEVICE
+    R = R_nm + L_nm / 2
+    map(sort(collect(intersect(keys(gi), keys(go))))) do Φd
+        (n0, Δ0), (n, Δ1) = gi[Φd][1:2], go[Φd][1:2]
+        (; B = Φd * CorbinoSC.mT_nm² / R_nm^2, p = (; R, Φ = Φd * (R / R_nm)^2, Δ0, n0, Δ1, n))
+    end
+end
+
+# Free energy against flux without gate, empty and with the first excitation: F_e = Σ_{ε<0} ε of hN2 and
+# F_f = F_e + min|ε| (the lowest Andreev level, the soliton level; free_energy_gap), over the Δn = ΔN window of DEVICE:
+# self-consistent Δ0, Δ1, windings and Φ from the Usadel caches (device_from_cache, 0.01 Φ₀ grid), the flux points
+# with Δn = ΔN. Vg = 0: the ring is uniform, so φ only moves the soliton and the spectrum does not depend on it (φ = 0).
+# F_f − F_e = min|ε| is the cost of one quasiparticle. N: ring sites (hN2 is 2N × 2N; MODEL's N = 1000 is not needed
+# for the free energy).
+# Top: F_e and F_f relative to F_e at the first flux point (meV); bottom: their difference F_f − F_e = min|ε| (µeV).
+function fig_flux_free_energy(; ΔN = 1, N = 500)
+    rows = get!(CACHE, (:flux_free_energy, ΔN, N)) do
+        pts = filter(d -> d.p.n - d.p.n0 == ΔN, device_from_cache())
+        isempty(pts) && error("no flux point of the Usadel caches has Δn = $ΔN")
+        par(d) = merge(MODEL, (; N, mult = 1, Vg = 0.0), d.p)
+        h = build(; par(pts[1])...).hN2
+        prog = Progress(length(pts); desc = "F(Φ) ", showspeed = true)
+        map(pts) do d
+            F, εmin = free_energy_gap(h(; par(d)..., ϕ = 0.0), solver)
+            next!(prog)
+            (; d.B, d.p.Φ, F, εmin)
+        end
+    end
+    isempty(rows) && error("no field of Bs has Δn = $ΔN")
+    Φs, Fe, εmin = getindex.(rows, :Φ), getindex.(rows, :F), getindex.(rows, :εmin)
+    Ff = Fe .+ εmin
+    fig = Figure(size = (800, 700), fontsize = 18)
+    ax1 = Axis(fig[1, 1]; ylabel = L"F - F_e(\Phi_1) \text{ [meV]}",
+               title = "Vg = 0, Δn = $ΔN  (B = $(round(rows[1].B; digits = 2))–$(round(rows[end].B; digits = 2)) mT)")
+    lines!(ax1, Φs, Fe .- Fe[1]; label = "empty  F_e", linewidth = 2.5)
+    lines!(ax1, Φs, Ff .- Fe[1]; label = "full  F_e + min|ε|", linewidth = 2.5, linestyle = :dash)
+    axislegend(ax1; position = :lt)
+    ax2 = Axis(fig[2, 1]; xlabel = L"\Phi / \Phi_0 \text{ (2DEG)}", ylabel = L"F_f - F_e \text{ [µeV]}")
+    lines!(ax2, Φs, 1e3 .* εmin; color = :black, linewidth = 2.5)
+    linkxaxes!(ax1, ax2)
+    @printf("F_e varies by %.3f meV over the window; F_f − F_e = %.2f … %.2f µeV\n",
+            maximum(Fe) - minimum(Fe), 1e3 * minimum(εmin), 1e3 * maximum(εmin))
+    display(fig)
+    save(figpath("flux_free_energy_dn$(ΔN).png"), fig; px_per_unit = 2)
+    return fig
 end
 
 # Any saved Shapiro run (list_shapiro_runs() shows them all)
