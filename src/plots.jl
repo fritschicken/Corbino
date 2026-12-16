@@ -3,15 +3,6 @@
 # ---------------------------------------------------------------------
 # BdG spectrum against flux, with fluxoid winding bars
 # ---------------------------------------------------------------------
-function flux_grid(nmax, npoints, area_ratio; δn = 1e-6)
-    jumps = sort(unique(filter(x -> 0 < x < nmax,
-        [[k + 0.5 for k in 0:ceil(Int, nmax)]; [(k + 0.5) / area_ratio for k in 0:ceil(Int, nmax * area_ratio)]])))
-    edges = [0.0; jumps; nmax]
-    segments = [range(edges[k] + (k > 1 ? δn : 0.0), edges[k+1] - (k < length(edges) - 1 ? δn : 0.0),
-        length = max(2, round(Int, npoints * (edges[k+1] - edges[k]) / nmax))) for k in 1:length(edges)-1]
-    return reduce(vcat, segments), jumps, segments
-end
-
 # Fluxoid quanta bars: winding of each pairing term (Δ0 ↔ n0, Δ1 ↔ n) at each flux
 function fluxoid_bar!(ax, xs, windings)
     edges = [first(xs); [(xs[i] + xs[i+1]) / 2 for i in 1:length(xs)-1 if windings[i] != windings[i+1]]; last(xs)]
@@ -24,44 +15,8 @@ function fluxoid_bar!(ax, xs, windings)
     end
 end
 
-function plot_flux_spectrum(hN2; nmax = 2.0, npoints = 150, area_ratio = 0.5, nev = 40,
-        solver = ES.ShiftInvert(ES.ArnoldiMethod(nev = 4 + nev), 0), savepath = nothing, params...)
-    pp = NamedTuple(params)
-    Δsum = get(() -> pp.Δ, pp, :Δ0) + get(() -> pp.Δ, pp, :Δ1)          # axis unit Δ0 + Δ1 (each defaults to Δ, as in the Hamiltonian)
-    ns, jumps, _ = flux_grid(nmax, npoints, area_ratio)
-    b = bands(hN2, ns; mapping = n -> ftuple(; params..., n, n0 = n * area_ratio), solver)
-
-    fig = Figure(size = (600, 550))
-    bar_specs = (("Inner ring", round.(Int, ns .* area_ratio)),
-                 ("Outer ring", round.(Int, ns)))
-    bar_axes = map(enumerate(bar_specs)) do (row, (label, windings))
-        axb = Axis(fig[row, 1], ylabel = label, ylabelrotation = 0)
-        fluxoid_bar!(axb, ns, windings)
-        hidexdecorations!(axb)
-        hideydecorations!(axb, label = false)
-        hidespines!(axb)
-        limits!(axb, 0, nmax, 0, 1)
-        rowsize!(fig.layout, row, Fixed(22))
-        axb
-    end
-
-    # BdG spectrum vs flux (style of figure 2(c) in arXiv_2506.15502/figures.jl)
-    ax = Axis(fig[3, 1];
-        xlabel = L"\Phi/\Phi_0", ylabel = L"\epsilon/(\Delta_0+\Delta_1)",
-        yticks = (range(-Δsum, Δsum, 3), ["-1", "0", "1"]),
-        limits = ((0, nmax), (-1.25Δsum, 1.25Δsum)), xgridvisible = false,
-        xlabelsize = 16, ylabelsize = 16)
-    qplot!(b; color = (ψ, ϵ, ϕs) -> ifelse(abs(ϵ) < 0.12, 0, 1), colormap = ColorScheme([colorant"red", colorant"grey"]), hide = :nodes)
-    vlines!(ax, jumps; color = :gray, linewidth = 0.5)
-    foreach(axb -> linkxaxes!(ax, axb), bar_axes)
-    rowgap!(fig.layout, 4)
-    display(fig)
-    savepath === nothing || save(savepath, fig)
-    return (; fig, ns, b, jumps)
-end
-
-# As plot_flux_spectrum, but on self-consistent points instead of the windings of flux_grid: pts is a vector of
-# (; p = (; Φ, Δ0, n0, Δ1, n)) (e.g. device_from_cache() in figures.jl), the flux through the 2DEG, gaps and windings at
+# BdG spectrum against flux on self-consistent points: pts is a vector of
+# (; p = (; Φ, Δ0, n0, Δ1, n)) (e.g. device_from_cache() in scratch/test.jl), the flux through the 2DEG, gaps and windings at
 # each point; params: the other parameters of hN2. One spectrum per point (the nev levels nearest zero), red within
 # 0.12 meV of zero; winding bars of the inner (n0) and outer (n) condensate; ε in units of Δ0 + Δ1 at the first point.
 function plot_flux_spectrum_sc(hN2, pts; nev = 40, solver = ES.ShiftInvert(ES.ArnoldiMethod(nev = 4 + nev), 0),
@@ -108,167 +63,13 @@ function plot_flux_spectrum_sc(hN2, pts; nev = 40, solver = ES.ShiftInvert(ES.Ar
 end
 
 # ---------------------------------------------------------------------
-# Free energy, CPR and Fourier-harmonic figures
+# Axes, ticks, labels
 # ---------------------------------------------------------------------
-# Ground state F₀ (even) and F₀ + εt (odd: one quasiparticle in the diabatic level that starts on the (seed+1)-th lowest
-# positive level, followed along its soliton by spectrum_F0_tracked), not the naive F₀ + min|ε| at each ϕ
-function fourier_analysis(hN2;
-        npoints = 128, max_harmonics = 12, seed = 0,
-        savepath = figpath("fourier_"), params...)
-
-    N = npoints
-    phases = tracked_phases(N)   # same grid as spectrum_F0_tracked
-    parameter_values = (; params...)
-
-    println("Calculating free energy across $(N) phase points...")
-    println("System parameters:")
-    show(stdout, MIME"text/plain"(), parameter_values)
-    println("\nFourier settings: npoints = $npoints, max_harmonics = $max_harmonics, seed = $seed")
-    F_vals, E_vals, Emin = spectrum_F0_tracked(hN2, N, parameter_values; seed)
-
-    I_numeric, I_recon, A0, A_k, B_k, I_sin, I_cos, I_amp = fourier(F_vals, phases, max_harmonics, N)
-    I_numeric2, I_recon2, A02, A_k2, B_k2, I_sin2, I_cos2, I_amp2 = fourier(F_vals .+ E_vals, phases, max_harmonics, N)
-
-    # ---------------------------------------------------------
-    # Visualization Dashboard
-    # ---------------------------------------------------------
-    even_color, odd_color = :royalblue, :darkorange
-    phase_ticks = (0:π/2:2π, ["0", "π/2", "π", "3π/2", "2π"])
-    tickfmt = values -> [@sprintf("%.3g", value) for value in values]
-
-    F_mean = sum(F_vals) / length(F_vals)
-    fig = Figure(size = (1100, 650), fontsize = 14)
-
-    ax1 = Axis(fig[1, 1],
-        ylabel = "Free energy F [meV]",
-        title = "Free energy and Josephson current",
-        xticks = phase_ticks,
-        ytickformat = tickfmt)
-    lines!(ax1, phases, F_vals .- F_mean; color = even_color, linewidth = 2.5)
-    lines!(ax1, phases, F_vals .+ E_vals .- F_mean; color = odd_color, linewidth = 2.5)
-    hidexdecorations!(ax1, grid = false)
-
-    ax2 = Axis(fig[2, 1],
-        xlabel = "Phase difference ϕ",
-        ylabel = "Current I [meV]",
-        xticks = phase_ticks,
-        ytickformat = tickfmt)
-    hlines!(ax2, 0; color = (:black, 0.3), linewidth = 1)
-    lines!(ax2, phases, I_numeric; color = even_color, linewidth = 2.5)
-    lines!(ax2, phases, I_numeric2; color = odd_color, linewidth = 2.5)
-    linkxaxes!(ax1, ax2)
-    xlims!(ax2, 0, 2π)
-    rowgap!(fig.layout, 1, 8)
-
-    ax3 = Axis(fig[1:2, 2],
-        xlabel = "Harmonic order k",
-        ylabel = "Current amplitude |Iₖ| [meV]",
-        yscale = log10,
-        title = "Current harmonic amplitudes",
-        xticks = 1:max_harmonics,
-        xgridvisible = false)
-    harmonics = 1:max_harmonics
-    amps = max.(vcat(I_amp, I_amp2), 1e-12)
-    barplot!(ax3, vcat(harmonics, harmonics), amps;
-        dodge = vcat(fill(1, max_harmonics), fill(2, max_harmonics)),
-        color = vcat(fill(even_color, max_harmonics), fill(odd_color, max_harmonics)),
-        fillto = minimum(amps) / 2, gap = 0.25)
-
-    Legend(fig[3, 1:2],
-        [LineElement(color = even_color, linewidth = 3), LineElement(color = odd_color, linewidth = 3)],
-        ["Ground state", "Filled soliton"];
-        orientation = :horizontal, framevisible = false)
-    colsize!(fig.layout, 1, Relative(0.55))
-
-    display(fig)
-
-    return (; fig, phases, F_vals, E_vals, Emin, I_numeric, I_numeric2, I_recon, A0, A_k, B_k,
-        I_sin, I_cos, I_amp, I_amp2, params = parameter_values,
-    )
-end
-
-# Ground state F₀ and filled soliton F₁ = F₀ + |εt| − εt (filled_branch in project.jl), both from the same
-# dense spectrum. Currents from the tabulated CPR of each (finite differences, interpolated). Single case (Δn, Vg, …), no normalization.
-# The filled branch has period 2πν, ν = odd_period_factor (the period of the soliton level), F₀ the period 2πνF,
-# νF = free_energy_period (ν is a multiple of it); everything is over 0 … 2πν
-function free_energy_current_data(hN2, case; n0 = 0, cpr_settings, seed = 0, nplot = 400, params...)
-    (; N_max) = cpr_settings
-    tol = get(cpr_settings, :tol_cpr, 1e-3)
-
-    overrides = Base.structdiff(case, NamedTuple{(:Δn,)})
-    p = (; params..., overrides..., n0, n = n0 + case.Δn)
-    ν, νF = odd_period_factor(p), free_energy_period(p)
-    phases = tracked_phases(N_max, ν)   # same grid as spectrum_F0_tracked
-    φ0 = first(phases)
-    φplot = range(0, 2π * ν, length = round(Int, ν * nplot))
-    F_vals, εt, _ = spectrum_F0_tracked(hN2, N_max, p; seed, ν, nev = get(cpr_settings, :nev, 40),
-                                        tracking = get(cpr_settings, :tracking, :diabatic))
-    F1_vals = filled_branch(F_vals, εt)
-    cpr0 = cpr_table_checked(F_vals[1:round(Int, νF * N_max)], 2π * νF, tol; φ0, name = "F₀")   # one period of F₀
-    cpr1 = cpr_table_checked(F1_vals, 2π * ν, tol; φ0, name = "F₁")
-    I_vals = [cpr_value(φ, cpr0) for φ in φplot]
-    I1_vals = [cpr_value(φ, cpr1) for φ in φplot]
-    return (; phases, φplot, F_vals, F1_vals, I_vals, I1_vals, cpr0, cpr1, ν, νF)
-end
-
-# F on the grid (wrapped periodically on both ends, so it spans 0 … 2πν on the shifted grid) into axF and I from the
-# CPR tables into axI; ground state solid, first excited dashed
-function free_energy_current_lines!(axF, axI, d; color = Makie.wong_colors()[1])
-    closed(v) = [last(v); v; first(v)]
-    φF = [last(d.phases) - 2π * d.ν; d.phases; first(d.phases) + 2π * d.ν]
-    Fmin = minimum(d.F_vals)
-    lines!(axF, φF, closed(d.F_vals .- Fmin); color, linewidth = 2)
-    lines!(axF, φF, closed(d.F1_vals .- Fmin); color, linewidth = 2, linestyle = :dash)
-    hlines!(axI, 0; color = :black, linewidth = 0.5)
-    lines!(axI, d.φplot, d.I_vals; color, linewidth = 2)
-    lines!(axI, d.φplot, d.I1_vals; color, linewidth = 2, linestyle = :dash)
-    linkxaxes!(axF, axI)
-    xlims!(axI, 0, 2π * d.ν)
-    hidexdecorations!(axF, grid = false)
-end
-
-parity_legend!(pos) = Legend(pos,
-    [LineElement(; color = :black, linewidth = 2), LineElement(; color = :black, linewidth = 2, linestyle = :dash)],
-    ["Ground state", "Filled soliton"]; orientation = :horizontal, labelsize = 11, framevisible = false)
-
 # x ticks of a 0 … 2πν axis: every π/2 up to 2π, every π beyond
 φ_ticks(ν) = ν ≤ 1 ? πhalf_ticks(2ν) : πticks(2ν)
 
 FI_LABELS = (; F = L"F - F_\text{min} \text{ [meV]}", I = L"I \text{ [meV]}")
 FI_AXIS = (; xlabelsize = 16, ylabelsize = 16, xgridvisible = false)
-
-function plot_free_energy_current(hN2, case; savepath = nothing, kw...)
-    d = free_energy_current_data(hN2, case; kw...)
-    fig = Figure(size = (600, 600))
-    ax1 = Axis(fig[1, 1]; ylabel = FI_LABELS.F, FI_AXIS...)
-    ax2 = Axis(fig[2, 1]; xlabel = L"\varphi", ylabel = FI_LABELS.I, xticks = πhalf_ticks(2d.ν), FI_AXIS...)
-    free_energy_current_lines!(ax1, ax2, d)
-    parity_legend!(fig[3, 1])
-    rowgap!(fig.layout, 5)
-    display(fig)
-    savepath === nothing || save(savepath, fig)
-    return (; fig, d...)
-end
-
-# F and I of several cases side by side, one column each (own φ range 0 … 2πν), from free_energy_current_data
-function plot_free_energy_current_cases(datas, titles; panel_labels = false, savepath = nothing)
-    n = length(datas)
-    fig = Figure(size = (380n + 90, 560))
-    for (j, (d, title)) in enumerate(zip(datas, titles))
-        axF = Axis(fig[1, j]; title, ylabel = j == 1 ? FI_LABELS.F : "", FI_AXIS...)
-        axI = Axis(fig[2, j]; xlabel = L"\varphi", ylabel = j == 1 ? FI_LABELS.I : "", xticks = φ_ticks(d.ν), FI_AXIS...)
-        free_energy_current_lines!(axF, axI, d; color = Makie.wong_colors()[j])
-        if panel_labels
-            panel_label!(fig, 1, j, j)
-            panel_label!(fig, 2, j, n + j)
-        end
-    end
-    parity_legend!(fig[3, 1:n])
-    rowgap!(fig.layout, 5)
-    display(fig)
-    savepath === nothing || save(savepath, fig; px_per_unit = 2)
-    return fig
-end
 
 # x ticks at multiples of π/2 from 0 to nπ: "0", "π/2", "π", "3π/2", "2π", …
 πhalf_ticks(n) = (m = round(Int, 2n);
@@ -285,33 +86,8 @@ panel_label!(fig, r, c, k; fontsize = 18) = Label(fig[r, c, TopLeft()], "$('a' +
 gate_label(mult) = mult == 1 ? "\$V_g \\propto \\cos(\\theta)\$" : "\$V_g \\propto \\cos($(mult)\\theta)\$"
 
 # ---------------------------------------------------------------------
-# Bands against ϕ with tracked subbands and their |ψ|² along the ring (from test.jl)
+# Bands against ϕ with the tracked soliton levels and their |ψ|² along the ring
 # ---------------------------------------------------------------------
-# Index of the subband of b that holds the lowest positive level at φ
-# subband of b closest below zero at φ
-function highest_negative_subband(b, φ)
-    εmax(x) = maximum(filter(<(0), real.(Quantica.energy.(Quantica.vertices(x)))); init = -Inf)
-    s = b[(φ, :)]
-    return argmax(k -> εmax(s[k]), eachindex(s))
-end
-
-function lowest_positive_subband(b, φ)
-    εmin(x) = minimum(filter(>(0), real.(Quantica.energy.(Quantica.vertices(x)))); init = Inf)
-    s = b[(φ, :)]
-    return argmin(k -> εmin(s[k]), eachindex(s))
-end
-
-# The soliton level from the bands, without diabatic tracking: the subband of b that is lowest above zero at φ1 (the
-# first phase of the mesh), followed by the band connectivity of bands, which goes straight through the zero
-# crossings (there it meets a level of the other chirality, which it does not couple to). (; φ, ε) sorted by φ, one
-# value per phase of the mesh; j is the index of the subband in subbands(b).
-# from = :negative: start instead on the subband highest below zero at φ1.
-function band_level(b, φ1; from = :positive)
-    j = from == :negative ? highest_negative_subband(b, φ1) : lowest_positive_subband(b, φ1)
-    φ, ε = subband_line(Quantica.subbands(b)[j])
-    return (; φ, ε, j)
-end
-
 # A subband of a 1D band as a line: phases and energies of its vertices, sorted by phase
 function subband_line(sb)
     vs = Quantica.vertices(sb)
@@ -321,24 +97,6 @@ function subband_line(sb)
     return φ[o], ε[o]
 end
 
-# Zero-crossing excursions of the soliton level of h at params p: bands over φ ∈ [0, π] (l points per 2π), the subband
-# lowest above zero at the first phase, and its two excursions max ε, −min ε through zero, sorted, meV ((0, 0) if it
-# does not change sign).
-# weak = min: the weaker parity's margin (how good the crossing is; what two_kink.jl's theory gives). Relaxing into
-#   the ground state on that side prepares the wrong parity with probability ≈ exp(−weak/kT).
-# strong = max: the excited-state energy reached by relaxing on the weak side and moving φ to the other (parity
-#   conserved); the largest reachable.
-function level_excursions(h, p, l, solver)
-    b = bands(h, tracked_phases(l, 1/2); mapping = φ -> ftuple(; p..., ϕ = φ), solver, showprogress = false)
-    j = lowest_positive_subband(b, π / l)
-    ε = real.(Quantica.energy.(Quantica.vertices(Quantica.subbands(b)[j])))
-    minimum(ε) < 0 < maximum(ε) || return (; weak = 0.0, strong = 0.0)
-    return (; weak = min(-minimum(ε), maximum(ε)), strong = max(-minimum(ε), maximum(ε)))
-end
-
-# Zero-crossing amplitude min(max ε, −min ε) of the soliton level (the weak excursion of level_excursions), meV
-level_gap(h, p, l, solver) = level_excursions(h, p, l, solver).weak
-
 # Angular velocity operator of h: the hoppings (with their flux phases) times i (r × dr), the bond component along the
 # ring, and τz, so that the electron and hole parts add (Quantica's current(h) is the charge current, in which they
 # cancel for the nearly neutral soliton levels). Its sign in an eigenstate is the chirality: which way the
@@ -346,6 +104,7 @@ level_gap(h, p, l, solver) = level_excursions(h, p, l, solver).weak
 velocity_operator(h) = hamiltonian(h, @onsite!(o -> zero(o)),
     @hopping!((t, r, dr) -> im * (r[1] * dr[2] - r[2] * dr[1]) * SA[1 0; 0 -1] * t))
 
+# ── µ × Vg maps (scripts/crossings/): soliton levels at φ = 0 and πνF only ───────────────
 # Soliton levels at φ = 0 and φ = πνF (νF = free_energy_period(p)), the two symmetric points of the spectrum: every
 # phase where a soliton sits on a gate extremum, where its level is extremal, is equivalent to one of them. At each
 # phase the 2Δn levels nearest zero, Δn of each chirality (a ± pair per soliton; the other chirality mirrors this one),
@@ -394,17 +153,39 @@ function excited_level(h, p, solver; J = velocity_operator(h))
     return (; ε0, επ, diff = επ - ε0, χ0, χπ, zero_crossing = s0 != sπ)
 end
 
+# µ × Vg map of f(h, p, J) at the device parameters q: µ ∈ µs (meV, µ = µN), Vg/µ ∈ vs, a matrix µs × vs of the
+# results. Rows of µs are split over the threads; each task has its own hN2 and J = velocity_operator(h)
+# (Quantica's parametric Hamiltonians are not thread-safe), BLAS on one thread meanwhile.
+function µvg_map(f, q; µs, vs, desc = "map ")
+    chunks = collect(Iterators.partition(eachindex(µs), cld(length(µs), Threads.nthreads())))
+    b = redirect_stdout(devnull) do          # build prints; stdout is global, so build before spawning
+        [build(; q...) for _ in chunks]
+    end
+    out = Matrix{Any}(undef, length(µs), length(vs))
+    prog = Progress(length(out); desc, showspeed = true)
+    nb = LinearAlgebra.BLAS.get_num_threads()
+    LinearAlgebra.BLAS.set_num_threads(1)
+    try
+        @sync for (rows, bk) in zip(chunks, b)
+            Threads.@spawn begin
+                h = bk.hN2
+                J = velocity_operator(h)
+                for i in rows, (j, v) in enumerate(vs)
+                    µ = µs[i]
+                    out[i, j] = f(h, merge(q, (; µ, µN = µ, Vg = v * µ)), J)
+                    next!(prog)
+                end
+            end
+        end
+    finally
+        LinearAlgebra.BLAS.set_num_threads(nb)
+    end
+    return [x for x in out]
+end
+
+
 # |ψ|² per site from BdG states (norb orbitals per site: 2 = e↑, h↓ for hN2; 4 = e↑, e↓, h↑, h↓ for hN), one column per state
 site_density(ψs, norb = 2) = dropdims(sum(reshape(abs2.(ψs), norb, :, size(ψs, 2)), dims = 1), dims = 1)
-
-# |ψ|² per site along subband j of b, read from its band vertices (summed over the degenerate states), sorted by φ
-function subband_density(b, j)
-    vs = Quantica.vertices(Quantica.subbands(b)[j])
-    φ = [Quantica.base_coordinates(v)[1] for v in vs]
-    ρ = reduce(hcat, [vec(sum(site_density(Quantica.states(v)), dims = 2)) / Quantica.degeneracy(v) for v in vs])
-    p = sortperm(φ)
-    return φ[p], ρ[:, p]
-end
 
 # Depleted (forbidden) regions of the gated ring: intervals (θa, θb) ⊂ [0, 2π] of the position angle θ where
 # µ_eff = µN − V_gate(θ) < 0 (no low-energy states), sampled on npts angles (an interval through θ = 0 comes out as two)
@@ -447,50 +228,8 @@ function delta_zero_angles(p, φs)
     end
 end
 
-# Bands of b against ϕ (gray) with the subbands js highlighted in colors, and next to it |ψ|² per site of those subbands
-# along ϕ against the position angle θ = 2πn/N of site n (overlaid, each colormap fading to transparent at zero density).
-# ϕ axis over the phase mesh of b (0 … 2πν for b on tracked_phases(l, ν)), energy window ±elim
-# params (the model parameters) → on the density panel: zeros of Δ (soliton positions, dashed) and the depleted regions
-# µN − V_gate(θ) < 0 (light-yellow bands)
-function plot_bands_density(b, js, colors, mult; elim = 0.5, params = nothing, panel_labels = false, savepath = nothing)
-    φlast = maximum(sb -> maximum(first(subband_line(sb))), Quantica.subbands(b))
-    φmax = π * ceil(φlast / π)   # the mesh ends half a step short of the multiple of π
-    fig = Figure(size = (1200, 520))
-    Label(fig[0, 1:2+length(js)], Makie.LaTeXString(gate_label(mult)); fontsize = 20)
-    common = (; xlabel = L"\varphi", xlabelsize = 18, ylabelsize = 18, titlesize = 20, xticks = πticks(round(Int, φmax / π)))
-
-    ax = Axis(fig[1, 1]; ylabel = L"\varepsilon \text{ [meV]}", common...)
-    plotbands!(ax, b; color = :gray75, hide = :nodes)
-    for (j, c) in zip(js, colors)
-        plotbands!(ax, b[[j]]; color = c, size = 3, hide = :nodes, alpha = 0.6, linestyle = :dashdot)
-    end
-    limits!(ax, 0, φmax, -elim, elim)
-
-    ax2 = Axis(fig[1, 2]; ylabel = L"\theta", title = L"|\psi|^2", yticks = πhalf_ticks(2), common...)
-    for (i, (j, c)) in enumerate(zip(js, colors))
-        φ, ρ = subband_density(b, j)
-        N = size(ρ, 1)
-        hm = heatmap!(ax2, φ, 2π .* (0:N-1) ./ N, permutedims(ρ); colormap = [(c, 0.0), (c, 1.0)])
-        Colorbar(fig[1, 2+i], hm)
-    end
-    if params !== nothing
-        for (θa, θb) in forbidden_intervals(params)
-            hspan!(ax2, θa, θb; color = (:yellow, 0.25))
-        end
-        for (φy, θ) in delta_zero_angles(params, range(0, φmax, 2001))
-            lines!(ax2, φy, θ; color = :black, linestyle = :dash, linewidth = 1.5)
-        end
-    end
-    limits!(ax2, 0, φmax, 0, 2π)
-    colsize!(fig.layout, 1, Relative(0.4))
-    panel_labels && (panel_label!(fig, 1, 1, 1); panel_label!(fig, 1, 2, 2))
-    display(fig)
-    savepath === nothing || save(savepath, fig; px_per_unit = 2)
-    return fig
-end
-
-# As plot_bands_density, but the highlighted levels are diabatic branches (outputs of diabatic_branches, one per color)
-# instead of subbands of b; b only gives the gray bands. p: the model parameters (soliton lines, depleted regions).
+# Bands b (gray) with diabatic branches (outputs of diabatic_branches, one per color) highlighted, and their |ψ|²
+# along the ring. p: the model parameters (soliton lines, depleted regions).
 # ϕ axis over the tracked range of the branches.
 # show_mixed: dots on the steps where the tracked state came from a cluster of > 1 level
 function plot_bands_density_diabatic(b, branches, colors, p; elim = 0.5, show_mixed = false, panel_labels = false,
@@ -530,7 +269,7 @@ function plot_bands_density_diabatic(b, branches, colors, p; elim = 0.5, show_mi
 end
 
 # ---------------------------------------------------------------------
-# Shapiro grid figure (results of shapiro_case / shapiro_parity_cases)
+# Shapiro grid figure (results of shapiro_from_cpr)
 # ---------------------------------------------------------------------
 # Number formatted for LaTeX, e.g. 7.4e-11 → 7.4 \times 10^{-11}
 function latex_num(x; digits = 3)
@@ -699,90 +438,6 @@ end
 # ---------------------------------------------------------------------
 # Filled / empty soliton: spectra grid (Fig. 2) and current–phase relations (Fig. 3)
 # ---------------------------------------------------------------------
-# Branches. F_e = sum of the lower half of the hN2 levels (spectrum_F0_tracked), the ground state; F_f =
-# filled_branch(F_e, εt) = F_e + |εt| − εt (project.jl), with εt the tracked level, lowest above zero at the initial
-# phase. The spectrum of hN2 is symmetric: the filled soliton level s = −εt and εt cross zero together, without
-# coupling, so a phase sweep keeps their occupations:
-#   empty soliton  F_e: used where the level does not cross zero (B0), the ground state
-#   filled soliton F_f: the ground state where s < 0, s filled and its partner emptied (2|s| above it) where s > 0
-
-# (φa, φb) intervals of the uniform grid φ (spacing h) where mask is true, each widened by h/2 on both sides
-function mask_intervals(φ, mask)
-    h = φ[2] - φ[1]
-    out = Tuple{Float64,Float64}[]
-    k = 1
-    while k ≤ length(mask)
-        if mask[k]
-            j = k
-            while j < length(mask) && mask[j+1]
-                j += 1
-            end
-            push!(out, (φ[k] - h/2, φ[j] + h/2))
-            k = j + 1
-        else
-            k += 1
-        end
-    end
-    return out
-end
-
-# One column per case (datas[j] = (; b, br, ν): bands of hN2 over 0 … 2πν and the tracked soliton level), rows filled
-# (top) and empty (bottom) soliton. Gray: BdG bands; colored: the tracked level εt, solid where it is occupied (filled
-# row) and dashed where it is empty (empty row). Shaded: the phases where that row's state is not the ground state
-# (filled: εt > 0, empty: εt < 0), reached from the ground state by a phase sweep at fixed parity through εt = 0.
-# colors, linestyles: per column (the level of the filled row is always solid, of the empty row always dashed)
-# occupied = true: every level drawn by its occupation in that row's state, in the column color where occupied and gray
-# where empty: the levels below zero, plus the soliton level in the filled row over the whole cycle (and without it in
-# the empty row, also where it is below zero). The two rows then differ by one line, the soliton level (thick). Needs
-# d.br.j, the index of the tracked subband (band_level). elim: one window, or (filled row, empty row).
-function plot_soliton_spectra(datas, titles; colors = Makie.wong_colors(), elim = 0.25, panel_labels = false,
-                              shade = true, occupied = false, savepath = nothing)
-    nc = length(datas)
-    rows = (("Filled soliton", :solid, ε -> ε .> 0), ("Empty soliton", :dash, ε -> ε .< 0))
-    fig = Figure(size = (290nc + 110, 600))
-    for (j, (d, title)) in enumerate(zip(datas, titles)), (i, (rowname, ls, excited)) in enumerate(rows)
-        ax = Axis(fig[i, j]; title = i == 1 ? title : "", xlabel = i == 2 ? L"\varphi" : "",
-            ylabel = j == 1 ? L"\varepsilon \text{ [meV]}" : "", xticks = φ_ticks(d.ν), xticklabelsvisible = i == 2,
-            yticklabelsvisible = j == 1, FI_AXIS...)
-        if shade                                    # the phases where this row's state is the excited one
-            for (a, b) in mask_intervals(d.br.φ, excited(d.br.ε))
-                vspan!(ax, a, b; color = (:gray, 0.15))
-            end
-        end
-        if occupied
-            cocc, cemp = Makie.to_color((colors[j], 0.75)), Makie.to_color(:gray75)
-            for (k, sb) in enumerate(Quantica.subbands(d.b))
-                k == d.br.j && continue
-                φk, εk = subband_line(sb)
-                lines!(ax, φk, εk; color = [e < 0 ? cocc : cemp for e in εk], linewidth = 1.5)
-            end
-            hlines!(ax, 0; color = :black, linewidth = 0.5)
-            lines!(ax, d.br.φ, d.br.ε; color = i == 1 ? colors[j] : :gray55, linewidth = 3, linestyle = ls)
-        else
-            plotbands!(ax, d.b; color = :gray75, hide = :nodes)
-            hlines!(ax, 0; color = :black, linewidth = 0.5)
-            lines!(ax, d.br.φ, d.br.ε; color = colors[j], linewidth = 3, linestyle = ls)
-        end
-        el = elim isa Number ? elim : elim[i]          # one window for both rows, or one per row
-        limits!(ax, 0, 2π * d.ν, -el, el)
-        j == nc && Label(fig[i, nc + 1], rowname; rotation = -π/2, tellheight = false, fontsize = 15)
-        panel_labels && panel_label!(fig, i, j, (i - 1) * nc + j)
-    end
-    elems, labs = occupied ?
-        ([LineElement(color = colors[1], linewidth = 3), LineElement(color = :gray55, linewidth = 3, linestyle = :dash),
-          LineElement(color = (colors[1], 0.75), linewidth = 1.5), LineElement(color = :gray75, linewidth = 1.5)],
-         ["soliton level, occupied", "soliton level, empty", "occupied level", "empty level"]) :
-        ([LineElement(color = :black, linewidth = 3), LineElement(color = :black, linewidth = 3, linestyle = :dash),
-          PolyElement(color = (:gray, 0.15))][1:(shade ? 3 : 2)],
-         ["soliton level occupied", "soliton level empty", "excited state (reached at fixed parity)"][1:(shade ? 3 : 2)])
-    Legend(fig[3, 1:nc], elems, labs;
-        orientation = :horizontal, framevisible = false, labelsize = 12)
-    rowgap!(fig.layout, 6)
-    display(fig)
-    savepath === nothing || save(savepath, fig; px_per_unit = 2)
-    return fig
-end
-
 # The subband of b that is the particle–hole mirror −ε of the level br (same phases), or 0 if there is none (e.g. br a
 # diabatic level that runs along several subbands)
 function partner_subband(b, br; atol = 1e-6)
@@ -794,7 +449,7 @@ function partner_subband(b, br; atol = 1e-6)
     return 0
 end
 
-# One panel of the protocol figure: every level of d (bands b, soliton level br = band_level with its subband index j)
+# One panel of the protocol figure: every level of d (bands b, soliton level br with its subband index j, 0 if none)
 # drawn by its occupation, in color where occupied and gray where empty. The occupation is fixed at the initial phase
 # (the first phase of the mesh), where the system is prepared in its ground state: a level is occupied if it is below
 # zero there, and stays so over the whole cycle (the zero crossings are between levels of opposite chirality, which do
@@ -823,11 +478,8 @@ end
 
 # The protocol, one column per case and one row per stage: rows = [(; name, datas, filled, elim, labels), …] with
 # datas[j] = (; b, br, ν) of column j (bands, soliton level br with its subband index j, 0 if br is not a subband),
-# filled: the soliton level occupied, elim: energy window [meV], labels[j]: text in the panel (e.g. the field). E.g.
-#   empty soliton at the initial field B0, where the soliton level never crosses zero (br: lowest level above zero);
-#   filled soliton at the crossing field B1 (br: highest level below zero at the initial phase, band_level with
-#   from = :negative), occupied over the whole cycle (protected crossing), an excited state where it is above zero;
-#   filled soliton after lowering µ, where the solitons barely tunnel: br the diabatic level that follows its soliton.
+# filled: the soliton level occupied, elim: energy window [meV], labels[j]: text in the panel (e.g. the field). Fig. 2:
+# the empty soliton (ground state) and the filled one (soliton level occupied, partner emptied), br the diabatic level.
 function plot_soliton_protocol(rows, titles; colors = Makie.wong_colors(), panel_labels = false, savepath = nothing)
     nc, nr = length(titles), length(rows)
     fig = Figure(size = (290nc + 110, 290nr + 40))
@@ -853,8 +505,8 @@ function plot_soliton_protocol(rows, titles; colors = Makie.wong_colors(), panel
     return fig
 end
 
-# Current–phase relations of all cases, filled soliton (left) and empty soliton (right), from the CPR tables of
-# free_energy_current_data (cpr1: F_f, cpr0: F_e), on a common φ axis 0 … 2πνmax (shorter periods repeat).
+# Current–phase relations of all cases, filled soliton (left) and empty soliton (right), from the CPR tables
+# cpr1 (filled, I₁) and cpr0 (empty, I₀), on a common φ axis 0 … 2πνmax (shorter periods repeat).
 # One color / linestyle / label per case
 function plot_cpr_parity(datas, labels; colors = Makie.wong_colors(), linestyles = fill(:solid, length(datas)),
                          nplot = 800, panel_labels = false, ylabel = FI_LABELS.I, savepath = nothing)

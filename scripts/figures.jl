@@ -235,45 +235,11 @@ fig_bands(c; elim = 0.25, kw...) = (d = spectrum_data(c; kw...);
     plot_bands_density_diabatic(d.b, [d.br], [case_color(c)], d.p; elim, panel_labels = true,
         savepath = figpath("bands_$(c.name).png")))
 
-# ── widest soliton band without a zero crossing ─────────────────────────────────────
-# Δn = 2, m = 1. Width W = ε(0) − ε(π) of the lowest soliton level (bandwidth_guide: W ≈ q ħv0 D(g) − tunnelling,
-# D(g) = √(1 − g/2) − √(1 − g)): largest for the largest |q| (|Φ − m̄| → 1/2) at the largest gate g = Vg/µ, with q and
-# δΔ = Δ1 − Δ0 of the same sign so that the level stays off zero for every φ (W does not depend on δΔ).
-#   Radius: an hN2 scan at Φ − m̄ = −0.45, g ≤ 0.89 (µ = 10, a0 fixed) gives W ≈ 5, 10, 13, 14.2, 14.6, 14.5, 13.3 µeV
-#     at R = 250, 350, 450, 500, 550, 650, 800 nm (tunnelling below, the 1/R Doppler budget above): R = 550, as DEVICE.
-#   Flux: DEVICE's n0 = 1, n = 3 window only has Φ − m̄ ≈ −0.06 … +0.54 (the crossing side, q δΔ < 0). A 100 nm outer
-#     ring opens n0 = 2, n = 4 from B ≈ 5.52 mT with Φ − m̄ = −0.46 at its edge. B = 5.56 mT: Φ − m̄ = −0.445,
-#     δΔ = −38.9 µeV (junction_params).
-#   Gate: W grows with g up to depletion (no resonances: d ≈ 5 µeV comes from the unequal arcs, not from χ); g = gmax
-#     = 1 − 5Δ̄/µ ≈ 0.89, the Andreev limit µ − Vg ≈ 5Δ̄ of the guide. hN2: ε = 73.3 µeV at φ = 0, 59.0 at π.
-# Optimal setup (bandwidth_guide T18 at µ/2t = 0.30, radius corrected with hN2): the guide's R_opt = 628 nm is too
-#   small at κ = 2R/ξ ≈ 1.1 (its tunnelling term needs κ ≫ 1); hN2 at Φ − m̄ = −0.45, g ≤ gmax gives W = 16.6, 18.4,
-#   20.0, 20.9, 20.9, 20.4 µeV at R = 550, 628, 700, 800, 900, 1000 nm. R = 850 nm: R_nm = 800, w0 = 150, L = 100,
-#   w = 200 opens n0 = 2, n = 4 at B ≈ 2.315 mT; B = 2.33 mT: Φ − m̄ = −0.442, δΔ = −40.3 µeV. g = gmax = 0.963
-#   (Vg = 28.35 meV): ε = 74.6 µeV at φ = 0, 54.4 at π, W = 20.3 µeV.
-# Vg = nothing: g = gmax = 1 − 5Δ̄/µ (Vg = µ − 5Δ̄). diff: draw the panel I₁ − I₀
+# ── window-ceiling devices of the summary ───────────────────────────────────────────
+# Device setups: device (merged into DEVICE), field B, µ and Vg (nothing: the Andreev limit Vg = µ − 5Δ̄); wide_params
+# turns one into hN2 parameters with the self-consistent Δ0, Δ1, n0, n, Φ. (file, diff: kept as they are, they are part
+# of the soliton_currents cache key.)
 WIDE_SETUPS = (;
-    w100 = (; device = merge(DEVICE, (; w_nm = 100)), B = 5.56, µ = 10.0, Vg = 8.9, file = "wide_band", diff = true),
-    optimal = (; device = merge(DEVICE, (; R_nm = 800, w_nm = 200)), B = 2.33, µ = 0.30 * TWOT, Vg = nothing,
-               file = "optimal_band", diff = false),
-    # slower diabatic sweep: R_nm = 1000 (2DEG R = 1050 nm), w = 175 opens n0 = 3, n = 5 at B ≈ 2.10 mT (Φ − m̄ = −0.475
-    # at the edge); B = 2.12 mT: Φ − m̄ = −0.449, δΔ = −40.1 µeV. Scan at fixed Φ − m̄ (µ/2t = 0.30, g = gmax): π swing
-    # of the two same-chirality soliton levels 34 µeV, gap at φ = 0 (2d₀) 6.7 µeV, vs 39.5 and 12.7 µeV at R = 850.
-    r1000 = (; device = merge(DEVICE, (; R_nm = 1000, w_nm = 175)), B = 2.12, µ = 0.30 * TWOT, Vg = nothing,
-             file = "r1000_band", diff = false),
-    # same device near the top of the n0 = 3, n = 5 window (n = 6 from ≈ 2.575 mT): Φ − m̄ = +0.254 against δΔ < 0, the
-    # Doppler shift partly cancels the gap asymmetry (as fig2 c/k) and the levels come down towards zero without crossing:
-    # + chirality levels 6.1 / 31.6 µeV at π (swing 25.5), 11.7 / 17.2 at φ = 0 (gap 5.5, the same as at 2.12 mT)
-    r1000_low = (; device = merge(DEVICE, (; R_nm = 1000, w_nm = 175)), B = 2.54, µ = 0.30 * TWOT, Vg = nothing,
-                 file = "r1000_low_band", diff = false),
-    # fig2 c/k-like levels (just above zero, no crossing, nearly touching at φ = 0) with a larger swing. Design scan
-    # (Δ0, Δ1 = 240, 200 µeV, g = gmax, Φ − m̄ > 0 set so the lower level sits 5 µeV above zero at π): the swing is set
-    # by µ (11 / 22 / 24 / 25 µeV at µ/2t = 0.025 / 0.1 / 0.15 / 0.2, hardly by R); the gap at φ = 0 falls
-    # exponentially with R and grows with µ; the Φ − m̄ needed grows with R. µ/2t = 0.15 at R = 1050 nm: Φ − m̄ = +0.375.
-    # w = 100 puts that inside the n0 = 3, n = 5 window (Usadel: 2.26–2.69 mT); B = 2.61 mT: Φ − m̄ = +0.372, + levels
-    # 4.95 / 28.96 µeV at π (swing 24.0), 13.01 / 14.16 at φ = 0 (gap 1.15, E* = 0.17 µeV)
-    soft = (; device = merge(DEVICE, (; R_nm = 1000, w0_nm = 150, w_nm = 100)), B = 2.61, µ = 0.15 * TWOT,
-            Vg = nothing, file = "soft_band", diff = false),
     # window ceiling at R = 1050 nm (tradeoff_data): of the Δn = 2 windows of w ≤ 300 nm, w = 300 (n0 = 3, n = 5,
     # London 1.927–2.328 mT) reaches the most negative Φ − m̄; B = 1.945 mT just inside its lower edge: Φ − m̄ = −0.742,
     # δΔ = −40.0 µeV, + levels 59.5 / 117.5 µeV at π (swing 58.0), 95.8 / 101.2 at φ = 0 (2d₀ 5.35, E* = 1.55 µeV)
@@ -288,75 +254,6 @@ function wide_params(s)
     sc = junction_params(s.B; s.device..., verbose = false)
     Vg = something(s.Vg, s.µ - 5 * (sc.Δ0 + sc.Δ1) / 2)
     return merge(MODEL, (; N = round(Int, 2π * sc.R / A0), s.µ, mult = 1, Vg), sc)
-end
-
-# F₀ (lower half of hN2) and the lowest positive level ε (band_level of spectrum_F0_tracked, period 2π here) on N_max
-# points; filled soliton F₁ = F₀ + ε − (−ε) = F₀ + 2ε (ε filled, its partner −ε emptied: the parity of the ground
-# state; filled_branch with the level above zero). CPR tables I = 2∂F/∂φ of both.
-function wide_data(s; N_max = 256, nev = 40, tol = 1e-3)
-    get!(CACHE, (:wide, s, N_max, nev)) do
-        p = wide_params(s)
-        (; hN2) = build(; p...)
-        F0, ε, Emin = spectrum_F0_tracked(hN2, N_max, p; ν = 1, nev, tracking = :bands)
-        φ0 = π / N_max
-        cpr0 = cpr_table_checked(F0, 2π, tol; φ0, name = "F₀")
-        cpr1 = cpr_table_checked(F0 .+ 2 .* ε, 2π, tol; φ0, name = "F₁")
-        (; p, hN2, phases = tracked_phases(N_max, 1), F0, ε, Emin, cpr0, cpr1)
-    end
-end
-
-# (a) bands of hN2 near zero, the soliton level ε and its partner −ε colored; (b) F₀ and F₁ = F₀ + 2ε; (c) I₀, I₁;
-# (d, if diff) I₁ − I₀ = 4 dε/dφ. elim: energy window of (a) [meV]. Saved as figures/<s.file>.png
-function fig_wide(s = WIDE_SETUPS.optimal; diff = s.diff, elim = 0.4, nφ = 121, kw...)
-    d = wide_data(s; kw...)
-    p = d.p
-    solver = ES.ShiftInvert(ES.ArnoldiMethod(; nev = 16), 0)
-    φs = range(0, 2π, nφ)
-    E = [real(energies(spectrum(d.hN2(; p..., ϕ = φ); solver))) for φ in φs]
-    col = Makie.wong_colors()[1]
-    nc = diff ? 3 : 2
-    fig = Figure(size = (diff ? 1250 : 900, 720), fontsize = 16)
-    Label(fig[0, 1:nc], @sprintf("Δn = 2 (n0 = %d, n = %d), R = %g nm, B = %.2f mT, Φ − n̄ = %.3f, Δ0 = %.1f µeV, Δ1 = %.1f µeV,\nµ = %.2f meV (µ/2t = %.2f), Vg = %.2f meV (g = %.3f)",
-        p.n0, p.n, p.R, s.B, p.Φ - (p.n0 + p.n) / 2, 1e3p.Δ0, 1e3p.Δ1, p.µ, p.µ / TWOT, p.Vg, p.Vg / p.µ); fontsize = 15)
-    ax = Axis(fig[1:2, 1]; xlabel = L"\varphi", ylabel = "ε  (meV)", xticks = πhalf_ticks(2), title = "Bands")
-    for (φ, e) in zip(φs, E)
-        scatter!(ax, fill(φ, length(e)), e; color = :gray70, markersize = 3)
-    end
-    lines!(ax, d.phases, d.ε; color = col, linewidth = 2.5)
-    lines!(ax, d.phases, -d.ε; color = col, linewidth = 2.5, linestyle = :dash)
-    hlines!(ax, 0; color = :black, linewidth = 0.5)
-    limits!(ax, 0, 2π, -elim, elim)
-    W = 1e3 * (maximum(d.ε) - minimum(d.ε))
-    text!(ax, 0.03, 0.03; space = :relative, fontsize = 13,
-          text = @sprintf("ε: %.1f … %.1f µeV,  W = %.1f µeV", 1e3minimum(d.ε), 1e3maximum(d.ε), W))
-    Fmin = minimum(d.F0)
-    axF = Axis(fig[1, 2]; ylabel = FI_LABELS.F, title = "Free energy", FI_AXIS...)
-    lines!(axF, d.phases, d.F0 .- Fmin; color = :black, linewidth = 2, label = "ground state F₀")
-    lines!(axF, d.phases, d.F0 .+ 2 .* d.ε .- Fmin; color = col, linewidth = 2, linestyle = :dash,
-           label = "filled soliton, F₀ + ε − (−ε)")
-    axislegend(axF; position = :cb, labelsize = 11, framevisible = false)
-    axI = Axis(fig[2, 2]; xlabel = L"\varphi", ylabel = FI_LABELS.I, xticks = πhalf_ticks(2), title = "Current", FI_AXIS...)
-    φp = range(0, 2π, 400)
-    I0, I1 = [cpr_value(φ, d.cpr0) for φ in φp], [cpr_value(φ, d.cpr1) for φ in φp]
-    hlines!(axI, 0; color = :black, linewidth = 0.5)
-    lines!(axI, φp, I0; color = :black, linewidth = 2)
-    lines!(axI, φp, I1; color = col, linewidth = 2, linestyle = :dash)
-    linkxaxes!(axF, axI); xlims!(axI, 0, 2π); hidexdecorations!(axF, grid = false)
-    if diff
-        axD = Axis(fig[1:2, 3]; xlabel = L"\varphi", ylabel = "I₁ − I₀ = 4 dε/dφ  (µeV)", xticks = πhalf_ticks(2),
-                   title = "Soliton-level current", FI_AXIS...)
-        hlines!(axD, 0; color = :black, linewidth = 0.5)
-        lines!(axD, φp, 1e3 .* (I1 .- I0); color = col, linewidth = 2.5)
-        xlims!(axD, 0, 2π)
-    end
-    for (k, (r, c)) in enumerate(((1, 1), (1, 2), (2, 2), (1, 3))[1:nc + 1])
-        panel_label!(fig, r, c, k)
-    end
-    @printf("W = %.2f µeV, ε = %.2f … %.2f µeV; F₀ varies by %.4f meV; max|I₀| = %.4f, max|I₁ − I₀| = %.2f µeV\n",
-            W, 1e3minimum(d.ε), 1e3maximum(d.ε), maximum(d.F0) - Fmin, maximum(abs, I0), 1e3maximum(abs, I1 .- I0))
-    display(fig)
-    save(figpath(s.file * ".png"), fig; px_per_unit = 2)
-    return fig
 end
 
 # ── summary: soliton swing against the soliton crossing ──────────────────────────────────────
@@ -708,75 +605,6 @@ fig_shapiro_soliton(run_id = SOLITON_SHAPIRO.run; iac_cut = SOLITON_SHAPIRO.iac_
      plot_shapiro_grid(run.results, run.µs, replace.(run.Δns, "m̄" => "n̄"); iac_cut, idc_lims, shared_V = true,
          panel_labels = true,
          units = run.meta.scaling == :physical ? :physical : :normalized, savepath = figpath(file * ".png")))
-
-# Ground state (winding, |Δ| in the middle of the body) per flux through r = R from a Usadel cache file of
-# self_consistent.jl: the lowest-energy winding at each flux (as flux_sweep.jl's ground)
-function cached_ground(path)
-    best = Dict{Float64, Tuple{Int, Float64, Float64}}()
-    for line in Iterators.drop(eachline(path), 1)
-        _, n, Φ, _, Ω, Δ = split(line, ',')
-        k, n, Δ, Ω = round(parse(Float64, Φ), digits = 4), parse(Int, n), parse(Float64, Δ), parse(Float64, Ω)
-        Ω < 0 && Ω < get(best, k, (0, 0.0, 0.0))[3] && (best[k] = (n, Δ, Ω))
-    end
-    return best
-end
-
-# junction_params of DEVICE on the flux grid of the Usadel caches, read instead of solved: (; B, p) per flux point
-# with both bodies superconducting, p = (; R, Φ, Δ0, n0, Δ1, n) as junction_params returns it. The files must match
-# DEVICE (materials, radii, widths); for another cached geometry pass its files and R_nm, L_nm.
-function device_from_cache(; inner = "corbino_inner_xi55_D0.24_R500_w0150_h0.1_Phi0.01-3.csv",
-                             outer = "corbino_ring_xi60_R500_L100_w50_h0.1_Phi0.01-3.csv",
-                             R_nm = DEVICE.R_nm, L_nm = DEVICE.L_nm)
-    gi, go = cached_ground(datapath(inner)), cached_ground(datapath(outer))
-    R = R_nm + L_nm / 2
-    map(sort(collect(intersect(keys(gi), keys(go))))) do Φd
-        (n0, Δ0), (n, Δ1) = gi[Φd][1:2], go[Φd][1:2]
-        (; B = Φd * CorbinoSC.mT_nm² / R_nm^2, p = (; R, Φ = Φd * (R / R_nm)^2, Δ0, n0, Δ1, n))
-    end
-end
-
-# Free energy against flux without gate, empty and with the first excitation: F_e = Σ_{ε<0} ε of hN2 and
-# F_f = F_e + min|ε| (the lowest Andreev level, the soliton level; free_energy_gap), over the Δn = ΔN window of DEVICE:
-# self-consistent Δ0, Δ1, windings and Φ from the Usadel caches (device_from_cache, 0.01 Φ₀ grid), the flux points
-# with Δn = ΔN. Vg = 0: the ring is uniform, so φ only moves the soliton and the spectrum does not depend on it (φ = 0).
-# F_f − F_e = min|ε| is the cost of one quasiparticle. N: ring sites (hN2 is 2N × 2N; MODEL's N = 1000 is not needed
-# for the free energy).
-# Top: F_e and F_f relative to F_e at the first flux point (meV); bottom: their difference F_f − F_e = min|ε| (µeV).
-function fig_flux_free_energy(; ΔN = 1, N = 500)
-    rows = get!(CACHE, (:flux_free_energy, ΔN, N)) do
-        pts = filter(d -> d.p.n - d.p.n0 == ΔN, device_from_cache())
-        isempty(pts) && error("no flux point of the Usadel caches has Δn = $ΔN")
-        par(d) = merge(MODEL, (; N, mult = 1, Vg = 0.0), d.p)
-        h = build(; par(pts[1])...).hN2
-        prog = Progress(length(pts); desc = "F(Φ) ", showspeed = true)
-        map(pts) do d
-            F, εmin = free_energy_gap(h(; par(d)..., ϕ = 0.0), solver)
-            next!(prog)
-            (; d.B, d.p.Φ, F, εmin)
-        end
-    end
-    isempty(rows) && error("no field of Bs has Δn = $ΔN")
-    Φs, Fe, εmin = getindex.(rows, :Φ), getindex.(rows, :F), getindex.(rows, :εmin)
-    Ff = Fe .+ εmin
-    fig = Figure(size = (800, 700), fontsize = 18)
-    ax1 = Axis(fig[1, 1]; ylabel = L"F - F_e(\Phi_1) \text{ [meV]}",
-               title = "Vg = 0, Δn = $ΔN  (B = $(round(rows[1].B; digits = 2))–$(round(rows[end].B; digits = 2)) mT)")
-    lines!(ax1, Φs, Fe .- Fe[1]; label = "empty  F_e", linewidth = 2.5)
-    lines!(ax1, Φs, Ff .- Fe[1]; label = "full  F_e + min|ε|", linewidth = 2.5, linestyle = :dash)
-    axislegend(ax1; position = :lt)
-    ax2 = Axis(fig[2, 1]; xlabel = L"\Phi / \Phi_0 \text{ (2DEG)}", ylabel = L"F_f - F_e \text{ [µeV]}")
-    lines!(ax2, Φs, 1e3 .* εmin; color = :black, linewidth = 2.5)
-    linkxaxes!(ax1, ax2)
-    @printf("F_e varies by %.3f meV over the window; F_f − F_e = %.2f … %.2f µeV\n",
-            maximum(Fe) - minimum(Fe), 1e3 * minimum(εmin), 1e3 * maximum(εmin))
-    display(fig)
-    save(figpath("flux_free_energy_dn$(ΔN).png"), fig; px_per_unit = 2)
-    return fig
-end
-
-# Any saved Shapiro run (list_shapiro_runs() shows them all)
-replot_shapiro(run_id; iac_cut = 1.0, kw...) = (run = load_shapiro_run(run_id);
-    plot_shapiro_grid(run.results, run.µs, run.Δns; iac_cut, kw...))
 
 function make_all_figures()
     fig_flux()

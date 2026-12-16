@@ -1,48 +1,44 @@
 # Corbino
 
-Numerical study of Corbino Josephson junctions: a ring-shaped normal region with induced superconductivity and fluxoids. It covers the flux spectrum, the free energy and current–phase relation, Fourier harmonics of the CPR, and Shapiro steps from an RCSJ model driven by the computed CPR.
+Soliton Andreev levels in a gated Corbino Josephson junction: a 2DEG ring between an inner and an outer Al ring, with a winding difference Δn between the two condensates (Δn solitons around the ring) and a gate V_g(1 − cos mθ)/2 along it. The order parameters and windings come from a self-consistent Usadel solution of the two rings. The project follows the soliton levels against the phase φ, the empty (ground state) and filled (excited) soliton, their current–phase relations, and the Shapiro steps they give in an RSJ model.
 
 The work builds on the model and code of [arXiv:2506.15502](https://arxiv.org/abs/2506.15502), *Solitonic Andreev spin qubits from Andreev states in Corbino Josephson junctions*.
 
-![Shapiro maps of the even and odd fermion parity](figures/shapiro_parity_20261103-170959_parity_setup1.png)
-
 ## Contents
 
-`src/` holds the code that is loaded (never run on its own); `scripts/` holds what you run. Every script loads `src/setup.jl` (or, for the Usadel script, only the solver), so they work from any folder.
+`src/` holds the code that is loaded (never run on its own); `scripts/` holds what you run.
 
 | File | What it does |
 |---|---|
-| `src/setup.jl` | Entry point of every script: packages, the arXiv:2506.15502 code, `project.jl`, `base_params`, `solver`, and the Shapiro setups (`shapiro_setups`, `device`) |
-| `src/paths.jl` | `figpath`, `datapath`: the `figures/` and `data/` folders of the repo, the same from every file |
-| `src/project.jl` | Physics and computation: free energy, Fourier/CPR harmonics, even/odd parity CPRs, Shapiro cases; loads the files below |
-| `src/plots.jl` | Plotting functions: flux spectrum, free energy and CPR, bands with the tracked level and its `\|ψ\|²` (`plot_bands_density`, `plot_bands_density_diabatic`), soliton spectra, Shapiro grids |
-| `src/diabatic.jl` | Tracking of the Andreev (soliton) levels along `φ`: adiabatic, or diabatic by parallel transport (`diabatic_branches`) |
-| `src/two_kink.jl` | Soliton levels in the Andreev approximation, with every parameter explicit |
-| `src/usadel/corbino_sc.jl` | Module `CorbinoSC`: radial Usadel solver for the self-consistent `Δ0`, `Δ1` and windings of the inner and outer superconductor against the field (`junction_params`) |
-| `src/dynamics/rcsj.jl` | RSJ/RCSJ dynamics at T = 0 (needs only the normalized CPR, not Quantica); physical units |
-| `src/dynamics/shapiro_runs.jl` | Saving, loading and combining Shapiro runs |
-| `scripts/figures.jl` | The article figures (`fig_spectra`, `fig_cpr`, `fig_shapiro`, `make_all_figures`), plus `fig_bands` (diabatic tracking) and `fig_bands_subband` (band connectivity) per case. The cases are set in `CASES`, on the self-consistent device `DEVICE` |
-| `scripts/usadel/self_consistent.jl` | Field sweep of the device with the Usadel solver: Little–Parks curves, windings, best soliton crossings; caches in `data/` |
-| `scripts/crossings/` | Zero crossings of the soliton level: bands, cuts, level drop, comparison with `two_kink.jl` |
-| `scripts/flux/` | The soliton level against the field, from the self-consistent gaps (`Δn = 1` and `Δn = 2`) |
-| `scripts/dynamics/time_evo.jl` | Time evolution under a phase sweep (Landau–Zener) |
-| `scripts/scratch/test.jl` | Exploratory |
-| `figures/` | Generated figures (not tracked) |
-| `data/` | Usadel caches, `self_consistent_setup.jld2`, saved Shapiro runs in `data/shapiro_runs/` (not tracked) |
+| `src/setup.jl` | Entry point of every script: packages, the arXiv:2506.15502 code (`build`, hN2), `project.jl`, `base_params`, `solver`, the Shapiro setups (`shapiro_setups`, `device`) |
+| `src/paths.jl` | `figpath`, `datapath`: the `figures/` and `data/` folders, the same from every file |
+| `src/project.jl` | Phase grids (`tracked_phases`), periods (`odd_period_factor`), tabulated CPR from F (`cpr_table_checked`), Shapiro map from a CPR (`shapiro_from_cpr`); loads the files below |
+| `src/diabatic.jl` | Tracking of the soliton levels along φ, diabatic by parallel transport (`diabatic_branches`): the level that follows its soliton through the crossings (the 4π level of Δn = 2, m = 1) |
+| `src/plots.jl` | Plot helpers: winding bars, spectrum against flux, bands with the tracked level and its \|ψ\|², the empty/filled spectra (Fig. 2), CPRs (Fig. 3), Shapiro grids (Fig. 4), ticks and panel labels |
+| `src/usadel/corbino_sc.jl` | Module `CorbinoSC`: radial Usadel solver for Δ0, Δ1 and the windings against the field; `junction_params(B)` (cached on disk in `data/junction_cache.jls`), `winding_windows` |
+| `src/dynamics/rcsj.jl` | RSJ/RCSJ dynamics at T = 0 driven by a tabulated CPR (`shapiro_map`), physical units (`I_UNIT_A`) |
+| `src/dynamics/shapiro_runs.jl` | Saving, loading and listing Shapiro runs (`data/shapiro_runs/`) |
+| `scripts/figures.jl` | All figures (below) |
+| `scripts/usadel/self_consistent.jl` | Usadel field sweep of the two starred devices (R + L/2 = 1050 and 1350 nm): Little–Parks curves of Δ0, Δ1 and the windings, Δn windows, the field of each setup (`figures/corbino_order_parameters_stars.png`); caches in `data/corbino_*.csv` |
+| `scripts/crossings/crossing_pairs.jl` | Zero crossings: µ/2t × Vg/µ map from the soliton levels at φ = 0 and πν, on the old geometry tuned for crossings (R = 550 nm, Δn = 2, Δ0 = Δ1 + 40 µeV, Φ = 2.48): per soliton pair, the crossing min(\|ε(0)\|, \|ε(πν)\|) and ε(πν) − ε(0) (`figures/crossing_pairs.png`) |
+| `scripts/crossings/crossing_excited.jl` | High swing: µ/2t × Vg/µ map of the first excited level on the best device (R = 1050 nm, Δn = 2, m = 1, N = 1200): ε(0) and ε(πν) − ε(0), zero crossings grey (`figures/crossing_excited.png`) |
+| `scripts/dynamics/time_evo.jl` | Time evolution of one quasiparticle under a phase sweep (adiabatic against Landau–Zener, 2π against 4π) |
+| `scripts/scratch/test.jl`, `tabel.jl` | Exploratory: the optimal-geometry search, free energy against flux on the cached R = 300/500 nm devices; the table of periods ν(Δn, m) |
 
-Main functions:
+## Figures (`scripts/figures.jl`)
 
-- `detailed_fourier_analysis`, `sweep_vg_mu_harmonic_amplitudes`: harmonics of the free energy `F(ϕ)`; the Fourier figure shows the ground state and the filled soliton (`F + E`)
-- `plot_flux_spectrum`: BdG spectrum against flux, with fluxoid winding bars
-- `spectrum_F0_tracked`: one dense spectrum over `ϕ`, giving the ground-state `F₀`, the tracked level `εt` (lowest positive at `φsel`, followed through the band connectivity) and the smallest Andreev level
-- `plot_free_energy_current`: `F(ϕ)` and the supercurrent of one case, even (`F₀`) and odd (`F₀ + εt`) fermion parity, in meV; `plot_free_energy_current_cases` puts several cases side by side (data from `free_energy_current_data`)
-- `plot_bands_density`: bands against `ϕ` with highlighted subbands and their `|ψ|²` per site
-- `converged_cpr`, `converged_harmonics`: CPR harmonics converged by doubling the number of `ϕ` points (both use `doubling_harmonics`); `converged_cpr` computes the new points at each doubling, `converged_harmonics` subsamples a grid it already has
-- `shapiro_case`: CPR of one case, then its Shapiro map; `scaling = :fixed` (given `βc`, `Ω`) or `:physical` (`βc`, `Ω` from the case's own `I_c` and `device = (; R, C, f)`, currents in µA)
-- `shapiro_parity_cases`: Shapiro maps of the even and odd parity of one case, both CPRs from the same dense spectrum
-- `shapiro_map`, `plot_shapiro_grid`: Shapiro maps of `βc φ̈ + φ̇ + I_s(φ)/I_c = i_dc + i_ac sin(Ωτ)` (`βc = 0` is plain RSJ), swept outward from `i_dc = 0` (switching) and back inward (retrapping); dV/dI and hysteresis maps, line cuts in units of `hf/2e`. Rows and columns are µN and Δn values, or any text labels (e.g. parity, gate profile)
-- `stroboscopic` (`src/dynamics/rcsj.jl`): `φ mod 2π` once per drive period, to spot chaotic regions
-- `save_shapiro_run`, `load_shapiro_run`, `list_shapiro_runs`, `combine_shapiro_runs`: store runs as JLD2 files in `data/shapiro_runs/`, with an `index.csv`, so they can be plotted again without recomputing
+One device for the article figures, `FIG_DEVICE`: inner Al ring (Δbulk = 0.24 meV, ξ₀ = 55 nm), 2DEG ring with `R_nm = 1000`, outer Al ring (0.20 meV, ξ₀ = 60 nm) of width `w_nm = 300`, µ/2t = 0.30 and the gate at Vg = µ − 5Δ̄ (Vg/µ = 0.963). Each winding difference sits at the window ceiling (largest |Φ − n̄| of its window), where the soliton levels stay far from zero: Δn = 1 at B = 1.174 mT, Δn = 2 at B = 1.945 mT. The four cases (`CASES`) are Δn = 1, 2 with m = 1, 2.
+
+| Function | Figure |
+|---|---|
+| `fig_flux()` | Fig. 1: windings, Δ0 and Δ1, and the levels at φ = 0, π against flux (`figures/fig1_flux.png`) |
+| `fig_spectra()` | Fig. 2: bands of the four cases, empty soliton (ground state) and filled soliton (soliton level occupied, its partner emptied) |
+| `fig_cpr()` | Fig. 3: I₀ (empty) and I₁ = I₀ + 4 dε/dφ (filled), in nA |
+| `run_shapiro()`, `fig_shapiro(id)` | Fig. 4: Shapiro maps of Δn = 2, m = 1 and 2, filled and empty (set `FIG4_RUN` to the saved run) |
+| `fig_tradeoff()` | Summary: usable swing against the soliton crossing 2d₀ over geometries (window ceiling), with the bands and currents of the starred device |
+| `run_shapiro_soliton()`, `fig_shapiro_soliton()` | Shapiro maps of the starred device, excited soliton (4π) and ground state |
+
+Expensive steps are kept in `data/`: `junction_cache.jls` (Usadel), `soliton_tradeoff.jld2`, `soliton_currents.jld2`, `soliton_cpr_<case>.jld2`, `fig1_flux.jld2`, and the Shapiro runs in `data/shapiro_runs/` (with `index.csv`). Delete a file to recompute it.
 
 ## Requirements
 
@@ -54,7 +50,7 @@ parent/
 └── arXiv_2506.15502/    ← git clone https://github.com/pablosanjose/arXiv_2506.15502
 ```
 
-Julia 1.13 (the `Manifest.toml` was generated with it; older versions may need `] resolve`). The exact package versions, including those needed by the arXiv code, are recorded in `Project.toml` and `Manifest.toml`. To install them, run this from this folder:
+Julia 1.13 (the `Manifest.toml` was generated with it; older versions may need `] resolve`). To install the packages, run this from this folder:
 
 ```
 julia --project
@@ -65,26 +61,18 @@ julia --project
 
 ## Usage
 
-To make all article figures in `figures/`:
-
+```julia
+include("scripts/figures.jl")     # loads everything, computes nothing
+fig_flux(); fig_spectra(); fig_cpr()
+id = run_shapiro()                # saves a run; then FIG4_RUN = id; fig_shapiro()
 ```
-julia --project -t auto scripts/figures.jl
-```
 
-or `include("scripts/figures.jl")` in the REPL. After that each figure can be redone on its own, e.g. `fig_bands(CASES[2])`, `fig_bands_subband(CASES[1])` or `fig_spectra()`; `replot_shapiro("20261103-170959_parity_setup1")` replots any saved run.
+Start Julia with threads (`julia --project -t 5`): the dense spectra of Fig. 3 and the Shapiro maps run in parallel.
 
-`base_params`, `solver` and the Shapiro setups are shared in `src/setup.jl`. New Shapiro runs are made with `shapiro_parity_cases` (even/odd parity of one case) or `shapiro_case` (ground-state CPR), saved with `save_shapiro_run` (see `run_shapiro` in `scripts/figures.jl`). Each picks one of the setups in `shapiro_setups`:
-
-1. RSJ baseline: `βc = 0`, `Ω = 0.5`
-2. Capacitive control: `βc = 2.78`, `Ω = 1.8` (Kautz 1996, Fig. 13a), to tell capacitive half-integer steps from CPR ones
-3. Physical scaling: one device (`R`, `C`, `f`), so every case gets its own `βc` and `Ω` from its `I_c`; plots in µA and `hf/2e`
-
-Start Julia with threads (`julia --project -t auto`): the maps run in parallel over `I_ac`. 
-
-To reload saved Shapiro runs without recomputing:
+Saved Shapiro runs:
 
 ```julia
 list_shapiro_runs()
-run = load_shapiro_run("20261103-170959_parity_setup1")
-plot_shapiro_grid(run.results, run.µs, run.Δns; iac_cut = 1.0)   # units = :physical for setup 3
+run = load_shapiro_run("20261215-181851_soliton_ceiling_band_Omega0-1")
+plot_shapiro_grid(run.results, run.µs, run.Δns; iac_cut = 0.2)
 ```
