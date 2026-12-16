@@ -20,7 +20,7 @@ The work builds on the model and code of [arXiv:2506.15502](https://arxiv.org/ab
 | `src/dynamics/shapiro_runs.jl` | Saving, loading and listing Shapiro runs (`data/shapiro_runs/`) |
 | `scripts/figures.jl` | All figures (below) |
 | `scripts/usadel/self_consistent.jl` | Usadel field sweep of the two starred devices (R + L/2 = 1050 and 1350 nm): Little–Parks curves of Δ0, Δ1 and the windings, Δn windows, the field of each setup (`figures/corbino_order_parameters_stars.png`); caches in `data/corbino_*.csv` |
-| `scripts/crossings/crossing_pairs.jl` | Zero crossings: µ/2t × Vg/µ map from the soliton levels at φ = 0 and πν, on the old geometry tuned for crossings (R = 550 nm, Δn = 2, Δ0 = Δ1 + 40 µeV, Φ = 2.48): per soliton pair, the crossing min(\|ε(0)\|, \|ε(πν)\|) and ε(πν) − ε(0) (`figures/crossing_pairs.png`) |
+| `scripts/crossings/crossing_pairs.jl` | Zero crossings: µ/2t × Vg/µ map from the soliton levels at φ = 0 and πν, on a geometry tuned for crossings (R = 550 nm, Δn = 2, Δ0 = Δ1 + 40 µeV, Φ = 2.48): per soliton pair, the crossing min(\|ε(0)\|, \|ε(πν)\|) and ε(πν) − ε(0) (`figures/crossing_pairs.png`) |
 | `scripts/crossings/crossing_excited.jl` | High swing: µ/2t × Vg/µ map of the first excited level on the best device (R = 1050 nm, Δn = 2, m = 1, N = 1200): ε(0) and ε(πν) − ε(0), zero crossings grey (`figures/crossing_excited.png`) |
 | `scripts/dynamics/time_evo.jl` | Time evolution of one quasiparticle under a phase sweep (adiabatic against Landau–Zener, 2π against 4π) |
 | `scripts/scratch/test.jl`, `tabel.jl` | Exploratory: the optimal-geometry search, free energy against flux on the cached R = 300/500 nm devices; the table of periods ν(Δn, m) |
