@@ -373,6 +373,27 @@ function soliton_crossings(h, p, solver; J = velocity_operator(h))
     return (; ε0, επ, diff = επ .- ε0, crossing)
 end
 
+# First excited band of h at params p, at φ = 0 and φ = πνF (the phases of soliton_crossings): the lowest positive
+# level, a soliton level (one of the 2Δn nearest zero). Unlike soliton_crossings it is not followed by chirality: at
+# each phase it is whichever soliton level is lowest above zero, so ε(πνF) − ε(0) is the change of the excitation
+# energy. (; ε0, επ, diff = επ − ε0) in meV, χ0, χπ: its chirality (sign of J = velocity_operator(h)) at each phase
+# (χ0 ≠ χπ: a different soliton level at the two phases), and zero_crossing: whether a level crosses zero between the
+# two phases, i.e. the level of positive chirality nearest zero changes sign (the other chirality mirrors it). Unlike
+# the crossing of soliton_crossings, levels of opposite chirality crossing each other (two solitons) do not count:
+# there the 2Δn levels nearest zero by |ε| are a different set at the two phases. The solver needs nev ≥ 2Δn.
+function excited_level(h, p, solver; J = velocity_operator(h))
+    ε0, χ0, s0, επ, χπ, sπ = mapreduce((a, b) -> (a..., b...), (0.0, π * free_energy_period(p))) do φ
+        sp = spectrum(h(; p..., ϕ = φ); solver)
+        ε, ψ = real(energies(sp)), states(sp)
+        Jm = J(; p..., ϕ = φ)[()]
+        χ = [sign(real(ψ[:, i]' * Jm * ψ[:, i])) for i in eachindex(ε)]
+        k = argmin(i -> ε[i] > 0 ? ε[i] : Inf, eachindex(ε))
+        kp = argmin(i -> χ[i] > 0 ? abs(ε[i]) : Inf, eachindex(ε))
+        (ε[k], χ[k], sign(ε[kp]))
+    end
+    return (; ε0, επ, diff = επ - ε0, χ0, χπ, zero_crossing = s0 != sπ)
+end
+
 # |ψ|² per site from BdG states (norb orbitals per site: 2 = e↑, h↓ for hN2; 4 = e↑, e↓, h↑, h↓ for hN), one column per state
 site_density(ψs, norb = 2) = dropdims(sum(reshape(abs2.(ψs), norb, :, size(ψs, 2)), dims = 1), dims = 1)
 
@@ -836,12 +857,12 @@ end
 # free_energy_current_data (cpr1: F_f, cpr0: F_e), on a common φ axis 0 … 2πνmax (shorter periods repeat).
 # One color / linestyle / label per case
 function plot_cpr_parity(datas, labels; colors = Makie.wong_colors(), linestyles = fill(:solid, length(datas)),
-                         nplot = 800, panel_labels = false, savepath = nothing)
+                         nplot = 800, panel_labels = false, ylabel = FI_LABELS.I, savepath = nothing)
     νmax = maximum(d -> d.ν, datas)
     φs = range(0, 2π * νmax, length = round(Int, nplot * νmax) + 1)
     fig = Figure(size = (950, 430))
     axes = map(enumerate((("Filled soliton", :cpr1), ("Empty soliton", :cpr0)))) do (k, (title, table))
-        ax = Axis(fig[1, k]; title, xlabel = L"\varphi", ylabel = k == 1 ? FI_LABELS.I : "", xticks = φ_ticks(νmax),
+        ax = Axis(fig[1, k]; title, xlabel = L"\varphi", ylabel = k == 1 ? ylabel : "", xticks = φ_ticks(νmax),
             FI_AXIS...)
         hlines!(ax, 0; color = :black, linewidth = 0.5)
         for (d, c, ls, lab) in zip(datas, colors, linestyles, labels)

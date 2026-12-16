@@ -6,7 +6,7 @@
 # Used by self_consistent.jl (flux sweeps, Little–Parks figure) and junction_params (build() parameters at one field B).
 module CorbinoSC
 
-using Optim, Printf, LinearAlgebra
+using Optim, Printf, LinearAlgebra, Serialization
 
 export usadel_settings, geometry, solve_body, Δjunction, Δmiddle, junction_params, winding_estimate, winding_windows
 
@@ -154,7 +154,20 @@ function ground_at(geo, Φ, us; nmax = ceil(Int, Φ * (geo.Rout / geo.Rj)^2) + 1
 end
 
 # ── build() parameters at one field ─────────────────────────────────────────────────
+# junction_params results, kept on disk (data/junction_cache.jls) across sessions: loaded on the first call, written
+# after every new solve. Delete the file (or pass recompute = true) after changing the Usadel solver or its settings
 const JUNCTION_CACHE = Dict{Any, Any}()
+const JUNCTION_FILE = joinpath(dirname(dirname(@__DIR__)), "data", "junction_cache.jls")
+const JUNCTION_LOADED = Ref(false)
+function load_junction_cache!()
+    JUNCTION_LOADED[] && return
+    isfile(JUNCTION_FILE) && merge!(JUNCTION_CACHE, deserialize(JUNCTION_FILE))
+    JUNCTION_LOADED[] = true
+end
+function save_junction_cache()
+    tmp = JUNCTION_FILE * ".tmp"
+    serialize(tmp, JUNCTION_CACHE); mv(tmp, JUNCTION_FILE; force = true)
+end
 
 # Parameters of build() for the 2DEG ring at the applied field B [mT]: the inner body (outer radius R_nm, width w0_nm:
 # an inner ring R_nm − w0_nm … R_nm, a solid disk for w0_nm = R_nm, the default) and the outer ring
@@ -166,14 +179,15 @@ const JUNCTION_CACHE = Dict{Any, Any}()
 #   Φ = πR²B / Φ₀            Peierls flux through the 2DEG ring
 #   Δ0, n0                   |Δ| in the middle of the inner body [meV] (Δmiddle) and its winding
 #   Δ1, n                    |Δ| in the middle of the outer ring [meV] (Δmiddle) and its winding
-# A normal body gets Δ = 0 (and winding 0), with a warning. Results are cached per argument set for the session;
-# recompute = true solves again
+# A normal body gets Δ = 0 (and winding 0), with a warning. Results are cached per argument set, on disk across
+# sessions (JUNCTION_FILE); recompute = true solves again
 function junction_params(B_mT; R_nm = 700.0, w0_nm = R_nm, L_nm = 100.0, w_nm = 100.0, ξ0_nm = 60.0, usadel = (;),
         inner = (;), outer = (;), recompute = false, verbose = true)
     B_mT ≥ 0 || throw(ArgumentError("B_mT = $B_mT: only B ≥ 0 is implemented"))
     0 < w0_nm ≤ R_nm || throw(ArgumentError("w0_nm = $w0_nm: the inner ring width must be in (0, R_nm = $R_nm]"))
     key = (float(B_mT), float(R_nm), float(w0_nm), float(L_nm), float(w_nm), float(ξ0_nm), NamedTuple(usadel),
            NamedTuple(inner), NamedTuple(outer))
+    load_junction_cache!()
     recompute || haskey(JUNCTION_CACHE, key) && return JUNCTION_CACHE[key]
     # coherence length [nm] and Usadel settings of each body (radii in units of its own ξ₀)
     material(m) = (get(m, :ξ0_nm, ξ0_nm),
@@ -195,7 +209,9 @@ function junction_params(B_mT; R_nm = 700.0, w0_nm = R_nm, L_nm = 100.0, w_nm = 
            Δ1 = Δmiddle(outer_geo, outer, us_o), n = max(outer.n, 0))
     verbose && @printf("B = %g mT: Φ = %.4f Φ₀ through the 2DEG (R = %g nm);  Δ0 = %.6f meV, n0 = %d;  Δ1 = %.6f meV, n = %d   (%.0f s)\n",
         B_mT, p.Φ, R, p.Δ0, p.n0, p.Δ1, p.n, time() - t0)
-    return JUNCTION_CACHE[key] = p
+    JUNCTION_CACHE[key] = p
+    save_junction_cache()
+    return p
 end
 
 # ── windings from the geometry alone (thin-ring London estimate) ────────────────────
