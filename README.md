@@ -40,6 +40,12 @@ One device for the article figures, `FIG_DEVICE`: inner Al ring (Δbulk = 0.24 m
 
 Expensive steps are kept in `data/`: `junction_cache.jls` (Usadel), `soliton_tradeoff.jld2`, `soliton_currents.jld2`, `soliton_cpr_<case>.jld2`, `fig1_flux.jld2`, and the Shapiro runs in `data/shapiro_runs/` (with `index.csv`). Delete a file to recompute it.
 
+## Overview
+
+Usable swing of the soliton level against the soliton crossing 2d₀ over the window-ceiling devices, with the bands and currents of the starred device (R = 1050 nm); `fig_tradeoff()`
+
+![Overview](figures/soliton_tradeoff.png)
+
 ## Requirements
 
 The Hamiltonian (`build`, `ES`, etc.) comes from the arXiv:2506.15502 code. Clone that repo **next to** this one:
